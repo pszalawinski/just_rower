@@ -1,1 +1,159 @@
-Hello
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101412">
+    <title>just_rower | Indoor ride</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="just_rower home">
+          <span class="brand-mark" aria-hidden="true">jr</span>
+          <span>just_rower</span>
+        </a>
+        <span class="topbar-label">INDOOR CYCLING</span>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">YOUR RIDE, YOUR PACE</p>
+          <h1 id="page-title">Ride dashboard</h1>
+          <p class="intro-copy">Connect your trainer and heart-rate monitor, or start a simulated ride.</p>
+        </div>
+        <div class="ride-indicator" aria-live="polite">
+          <span class="indicator-dot" aria-hidden="true"></span>
+          <span id="ride-state">Ready when you are</span>
+        </div>
+      </section>
+
+      <section class="connection-panel" aria-labelledby="connections-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">GET CONNECTED</p>
+            <h2 id="connections-title">Sensors</h2>
+          </div>
+          <span class="connection-hint">Bluetooth access is requested when you connect</span>
+        </div>
+        <div class="sensor-list">
+          <article class="sensor-card">
+            <div class="sensor-icon trainer-icon" aria-hidden="true">⌁</div>
+            <div class="sensor-info">
+              <h3>Bike trainer</h3>
+              <p>Wahoo KICKR CORE · FTMS</p>
+            </div>
+            <span class="sensor-status" id="trainer-status" data-state="disconnected">Not connected</span>
+            <button class="button button-secondary" id="trainer-button" type="button">Connect trainer</button>
+          </article>
+          <article class="sensor-card">
+            <div class="sensor-icon heart-icon" aria-hidden="true">♡</div>
+            <div class="sensor-info">
+              <h3>Heart rate</h3>
+              <p>Fenix 6X Pro or another BLE sensor</p>
+            </div>
+            <span class="sensor-status" id="heart-status" data-state="disconnected">Not connected</span>
+            <button class="button button-secondary" id="heart-button" type="button">Connect HR</button>
+          </article>
+        </div>
+        <p class="compatibility-note">Bluetooth connections to the Wahoo KICKR CORE and Fenix 6X Pro have been confirmed.</p>
+      </section>
+
+      <section class="metrics-section" aria-labelledby="metrics-title">
+        <div class="section-heading metrics-heading">
+          <div>
+            <p class="eyebrow">LIVE DATA</p>
+            <h2 id="metrics-title">Ride metrics</h2>
+          </div>
+          <button class="button button-sim" id="simulator-button" type="button" aria-pressed="false">
+            <span class="sim-icon" aria-hidden="true">▶</span>
+            Start simulator
+          </button>
+        </div>
+
+        <div class="metrics-grid">
+          <article class="metric-card metric-primary">
+            <span class="metric-label">POWER</span>
+            <div class="metric-value"><span id="power-value">--</span><span class="metric-unit">W</span></div>
+            <span class="metric-note" id="power-zone">Power zone</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">HEART RATE</span>
+            <div class="metric-value"><span id="heart-rate-value">--</span><span class="metric-unit">bpm</span></div>
+            <span class="metric-note" id="heart-zone">HR zone</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">SPEED</span>
+            <div class="metric-value"><span id="speed-value">--</span><span class="metric-unit" id="speed-unit">km/h</span></div>
+            <span class="metric-note">Instantaneous</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">CADENCE</span>
+            <div class="metric-value"><span id="cadence-value">--</span><span class="metric-unit">rpm</span></div>
+            <span class="metric-note">Pedal rate</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">DISTANCE</span>
+            <div class="metric-value"><span id="distance-value">--</span><span class="metric-unit" id="distance-unit">km</span></div>
+            <span class="metric-note">From trainer data</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">ELAPSED</span>
+            <div class="metric-value"><span id="elapsed-value">00:00</span></div>
+            <span class="metric-note">Ride tracking comes next</span>
+          </article>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PERSONALIZE</p>
+            <h2 id="settings-title">Settings &amp; zones</h2>
+          </div>
+          <span class="connection-hint">Saved on this device</span>
+        </div>
+        <form id="settings-form">
+          <div class="settings-grid">
+            <label class="setting-field">
+              <span>FTP</span>
+              <span class="field-control"><input name="ftp" type="number" min="50" max="1000" step="1" required><span>W</span></span>
+              <small>Functional threshold power</small>
+            </label>
+            <label class="setting-field">
+              <span>Maximum heart rate</span>
+              <span class="field-control"><input name="maxHeartRate" type="number" min="80" max="240" step="1" required><span>bpm</span></span>
+              <small>Your measured or tested maximum</small>
+            </label>
+            <label class="setting-field">
+              <span>Resting heart rate</span>
+              <span class="field-control"><input name="restingHeartRate" type="number" min="30" max="120" step="1" required><span>bpm</span></span>
+              <small>Measure after waking, at rest</small>
+            </label>
+            <label class="setting-field">
+              <span>Distance units</span>
+              <select name="units">
+                <option value="km">Kilometers</option>
+                <option value="mi">Miles</option>
+              </select>
+              <small>Applies to speed and distance</small>
+            </label>
+          </div>
+          <div class="settings-actions">
+            <button class="button button-sim" type="submit">Save settings</button>
+            <span id="settings-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+
+      <footer class="footer">
+        <span>just_rower</span>
+        <span>Ride data is shown locally in your browser.</span>
+      </footer>
+    </main>
+  </body>
+</html>
