@@ -48,6 +48,42 @@ button {
   border-bottom: 1px solid rgb(255 255 255 / 7%);
 }
 
+.app-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 14px 0 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-tab {
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.app-tab[aria-selected="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.app-tab:focus-visible,
+.tab-panel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.tab-panel {
+  min-width: 0;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -140,7 +176,8 @@ h1 {
 }
 
 .connection-panel,
-.metrics-section {
+.metrics-section,
+.resistance-section {
   margin-top: 16px;
   padding: 23px;
   border: 1px solid var(--border);
@@ -308,7 +345,8 @@ h2 {
 
 .ride-controls-section,
 .ride-details-section,
-.ride-summary-section {
+.ride-summary-section,
+.resistance-section {
   margin-top: 18px;
   padding: 23px;
   border: 1px solid var(--border);
@@ -326,6 +364,23 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 9px;
+}
+
+.target-power-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.target-power-field {
+  width: 112px;
+}
+
+#erg-status {
+  align-self: center;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
 .button-danger {
@@ -666,7 +721,8 @@ h2 {
   .settings-section,
   .ride-controls-section,
   .ride-details-section,
-  .ride-summary-section {
+  .ride-summary-section,
+  .resistance-section {
     padding: 17px;
   }
 
@@ -714,7 +770,8 @@ h2 {
   .settings-section,
   .ride-controls-section,
   .ride-details-section,
-  .ride-summary-section {
+  .ride-summary-section,
+  .resistance-section {
     padding: 14px;
   }
 

@@ -8,6 +8,8 @@ export async function connectNotifications(device, {
   onValue,
   onStatus,
   onError,
+  onConnected = () => {},
+  onDisconnected = () => {},
 }) {
   let closed = false;
   let reconnecting = false;
@@ -18,8 +20,12 @@ export async function connectNotifications(device, {
     const serviceObject = await server.getPrimaryService(service);
     const nextCharacteristic = await serviceObject.getCharacteristic(characteristicName);
     await nextCharacteristic.startNotifications();
+    if (characteristic) {
+      characteristic.removeEventListener("characteristicvaluechanged", onValue);
+    }
     nextCharacteristic.addEventListener("characteristicvaluechanged", onValue);
     characteristic = nextCharacteristic;
+    await onConnected(serviceObject);
     onStatus("connected");
   };
 
@@ -55,17 +61,18 @@ export async function connectNotifications(device, {
     }
   };
 
-  const onDisconnected = () => {
+  const handleDisconnected = () => {
     if (!closed) {
+      onDisconnected();
       void reconnect();
     }
   };
 
-  device.addEventListener("gattserverdisconnected", onDisconnected);
+  device.addEventListener("gattserverdisconnected", handleDisconnected);
   try {
     await subscribe();
   } catch (error) {
-    device.removeEventListener("gattserverdisconnected", onDisconnected);
+    device.removeEventListener("gattserverdisconnected", handleDisconnected);
     if (device.gatt.connected) {
       device.gatt.disconnect();
     }
@@ -76,10 +83,11 @@ export async function connectNotifications(device, {
     device,
     disconnect() {
       closed = true;
-      device.removeEventListener("gattserverdisconnected", onDisconnected);
+      device.removeEventListener("gattserverdisconnected", handleDisconnected);
       if (characteristic) {
         characteristic.removeEventListener("characteristicvaluechanged", onValue);
       }
+      onDisconnected();
       if (device.gatt.connected) {
         device.gatt.disconnect();
       }
