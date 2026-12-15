@@ -102,8 +102,82 @@
           <article class="metric-card">
             <span class="metric-label">ELAPSED</span>
             <div class="metric-value"><span id="elapsed-value">00:00</span></div>
-            <span class="metric-note">Ride tracking comes next</span>
+            <span class="metric-note">Elapsed ride time</span>
           </article>
+        </div>
+      </section>
+
+      <section class="ride-controls-section" aria-labelledby="ride-controls-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TRACK A SESSION</p>
+            <h2 id="ride-controls-title">Ride controls</h2>
+          </div>
+          <div class="ride-save-state" id="ride-save-state" role="status" aria-live="polite">Ready to record</div>
+        </div>
+        <div class="ride-buttons">
+          <button class="button button-sim" id="ride-start-button" type="button" disabled>Start ride</button>
+          <button class="button button-secondary" id="ride-pause-button" type="button" disabled>Pause</button>
+          <button class="button button-secondary" id="ride-resume-button" type="button" disabled>Resume</button>
+          <button class="button button-danger" id="ride-stop-button" type="button" disabled>Finish ride</button>
+        </div>
+        <div class="recovery-panel" id="recovery-panel" hidden>
+          <div>
+            <strong>Unfinished ride found</strong>
+            <p id="recovery-description">Resume your autosaved ride or discard it.</p>
+          </div>
+          <div class="ride-buttons">
+            <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
+            <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ride-details-section" aria-labelledby="ride-details-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">OPTIONAL</p>
+            <h2 id="ride-details-title">Ride title &amp; notes</h2>
+          </div>
+          <span class="connection-hint">Editable before or after a ride</span>
+        </div>
+        <form id="ride-details-form">
+          <label class="setting-field">
+            <span>Title</span>
+            <input id="ride-title" name="title" type="text" maxlength="100" placeholder="Evening spin">
+          </label>
+          <label class="setting-field">
+            <span>Notes</span>
+            <textarea id="ride-notes" name="notes" rows="3" maxlength="2000" placeholder="Optional notes about this ride"></textarea>
+          </label>
+          <div class="settings-actions">
+            <button class="button button-secondary" type="submit">Save ride details</button>
+            <span id="ride-details-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="ride-summary-section" id="ride-summary-section" aria-labelledby="ride-summary-title" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SESSION REPORT</p>
+            <h2 id="ride-summary-title">Ride summary</h2>
+          </div>
+          <button class="button button-secondary" id="export-tcx-button" type="button">Export TCX</button>
+        </div>
+        <p class="summary-date" id="summary-date"></p>
+        <div class="summary-grid">
+          <article class="summary-card"><span>Duration</span><strong id="summary-duration">--</strong></article>
+          <article class="summary-card"><span>Distance</span><strong id="summary-distance">--</strong></article>
+          <article class="summary-card"><span>Average power</span><strong id="summary-average-power">--</strong></article>
+          <article class="summary-card"><span>Max power</span><strong id="summary-max-power">--</strong></article>
+          <article class="summary-card"><span>Average heart rate</span><strong id="summary-average-hr">--</strong></article>
+          <article class="summary-card"><span>Average cadence</span><strong id="summary-cadence">--</strong></article>
+          <article class="summary-card"><span>Elevation gain</span><strong id="summary-elevation">--</strong></article>
+        </div>
+        <div class="ride-charts">
+          <div><h3>Power</h3><svg id="power-chart"></svg></div>
+          <div><h3>Heart rate</h3><svg id="heart-rate-chart"></svg></div>
         </div>
       </section>
 

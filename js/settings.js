@@ -1,6 +1,5 @@
-const DATABASE_NAME = "just_rower";
-const DATABASE_VERSION = 1;
-const SETTINGS_STORE = "settings";
+import { getSetting, saveSetting } from "./storage.js";
+
 const SETTINGS_KEY = "profile";
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -10,40 +9,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   units: "km",
 });
 
-function openDatabase() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-    request.addEventListener("upgradeneeded", () => {
-      request.result.createObjectStore(SETTINGS_STORE);
-    });
-    request.addEventListener("success", () => resolve(request.result), { once: true });
-    request.addEventListener("error", () => reject(request.error), { once: true });
-  });
-}
-
-async function useSettingsStore(mode, operation) {
-  const database = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(SETTINGS_STORE, mode);
-    const request = operation(transaction.objectStore(SETTINGS_STORE));
-    let result;
-    request.addEventListener("success", () => {
-      result = request.result;
-    }, { once: true });
-    request.addEventListener("error", () => reject(request.error), { once: true });
-    transaction.addEventListener("complete", () => {
-      database.close();
-      resolve(result);
-    }, { once: true });
-    transaction.addEventListener("abort", () => {
-      database.close();
-      reject(transaction.error ?? new Error("Settings storage transaction was aborted."));
-    }, { once: true });
-  });
-}
-
 export async function loadSettings() {
-  const saved = await useSettingsStore("readonly", (store) => store.get(SETTINGS_KEY));
+  const saved = await getSetting(SETTINGS_KEY);
   if (!saved) {
     return { ...DEFAULT_SETTINGS };
   }
@@ -52,7 +19,7 @@ export async function loadSettings() {
 }
 
 export async function saveSettings(settings) {
-  await useSettingsStore("readwrite", (store) => store.put(settings, SETTINGS_KEY));
+  await saveSetting(SETTINGS_KEY, settings);
 }
 
 export function validateSettings(settings) {
