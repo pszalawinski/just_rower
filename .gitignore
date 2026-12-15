@@ -1,0 +1,6 @@
+.DS_Store
+indoor-ride-plan.md
+*.tcx
+*.gpx
+*-backup.json
+backup.json
