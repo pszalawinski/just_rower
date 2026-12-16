@@ -15,9 +15,11 @@ import { getHeartRateZone, getPowerZone } from "./zones.js";
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
   rideTab: document.querySelector("#ride-tab"),
+  trainerTab: document.querySelector("#trainer-tab"),
   routesTab: document.querySelector("#routes-tab"),
   settingsTab: document.querySelector("#settings-tab"),
   ridePanel: document.querySelector("#ride-panel"),
+  trainerPanel: document.querySelector("#trainer-panel"),
   routesPanel: document.querySelector("#routes-panel"),
   settingsPanel: document.querySelector("#settings-panel"),
   trainerStatus: document.querySelector("#trainer-status"),
@@ -112,6 +114,7 @@ let gradeErrorShown = false;
 
 const appTabs = [
   { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
+  { tab: document.querySelector("#trainer-tab"), panel: document.querySelector("#trainer-panel") },
   { tab: document.querySelector("#routes-tab"), panel: document.querySelector("#routes-panel") },
   { tab: document.querySelector("#settings-tab"), panel: document.querySelector("#settings-panel") },
 ];
@@ -449,30 +452,28 @@ function selectRoute(routeId) {
   activeRouteId = routeId;
   lastSentGrade = null;
   const route = activeRoute();
-  elements.routeCardSection.hidden = !route;
   if (routeMap) {
     routeMap.displayRoute(route);
   }
-  if (route && miniMap) {
-    miniMap.displayRoute(route);
-    miniMap.refresh();
-  }
+  void ensureMiniMap();
   renderRouteList();
   updateRouteProgressStatus(rideTracker.getRide());
 }
 
 async function ensureMiniMap() {
-  if (miniMap) {
-    return;
-  }
   const leafletLoaded = await loadLeaflet();
-  if (!leafletLoaded || miniMap) {
+  if (!leafletLoaded) {
     return;
   }
 
-  miniMap = createRouteMap(elements.miniMap, { preview: true });
+  if (!miniMap) {
+    miniMap = createRouteMap(elements.miniMap, {
+      preview: true,
+      tileApiKey: settings.mapApiKey,
+    });
+  }
   const route = activeRoute();
-  if (route && !elements.routeCardSection.hidden) {
+  if (route) {
     miniMap.displayRoute(route);
     miniMap.refresh();
   }
@@ -494,7 +495,6 @@ async function removeRoute(route) {
     if (routeMap) {
       routeMap.displayRoute(activeRoute());
     }
-    elements.routeCardSection.hidden = !activeRoute();
     miniMap?.displayRoute(activeRoute());
     elements.gpxStatus.textContent = "Route deleted.";
     updateRouteProgressStatus(rideTracker.getRide());
@@ -542,9 +542,7 @@ function updateRouteProgressStatus(ride) {
       })();
 
   elements.gradeStatus.textContent = progressText;
-  elements.routeCardProgress.textContent = route
-    ? progressText
-    : elements.routeCardProgress.textContent;
+  elements.routeCardProgress.textContent = progressText;
 }
 
 async function maybeUpdateGrade(ride) {
@@ -1129,6 +1127,7 @@ function toggleSimulator() {
 }
 
 elements.rideTab.addEventListener("click", () => activateTab(elements.rideTab));
+elements.trainerTab.addEventListener("click", () => activateTab(elements.trainerTab));
 elements.routesTab.addEventListener("click", () => activateTab(elements.routesTab));
 elements.settingsTab.addEventListener("click", () => activateTab(elements.settingsTab));
 elements.appTabs.addEventListener("keydown", handleTabKeydown);

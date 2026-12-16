@@ -7,7 +7,7 @@
     <title>just_rower | Indoor ride</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c5f36b'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='%2317200f'%3Ejr%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/style.css">
-    <script type="module" src="js/app.js?v=8"></script>
+    <script type="module" src="js/app.js?v=9"></script>
   </head>
   <body data-panel="ride">
     <main class="app-shell">
@@ -21,6 +21,7 @@
 
       <nav class="app-tabs" role="tablist" aria-label="App sections">
         <button class="app-tab" id="ride-tab" type="button" role="tab" aria-selected="true" aria-controls="ride-panel" tabindex="0">Ride</button>
+        <button class="app-tab" id="trainer-tab" type="button" role="tab" aria-selected="false" aria-controls="trainer-panel" tabindex="-1">Trainer</button>
         <button class="app-tab" id="routes-tab" type="button" role="tab" aria-selected="false" aria-controls="routes-panel" tabindex="-1">Routes</button>
         <button class="app-tab" id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
       </nav>
@@ -96,18 +97,31 @@
         </div>
         </section>
 
-        <section class="route-card-section" id="route-card-section" aria-labelledby="route-card-title" hidden>
+        <section class="route-card-section" id="route-card-section" aria-labelledby="route-card-title">
           <div class="route-card-heading">
             <div>
               <p class="eyebrow">ON THE ROUTE</p>
-              <h2 id="route-card-title">Route progress</h2>
+              <h2 id="route-card-title">Route</h2>
             </div>
             <button class="button button-secondary" id="open-routes-button" type="button">Open routes</button>
           </div>
           <div class="mini-map" id="mini-map"></div>
-          <p class="route-card-progress" id="route-card-progress" role="status" aria-live="polite"></p>
+          <p class="route-card-progress" id="route-card-progress" role="status" aria-live="polite">No route selected. Open routes to draw or import one.</p>
         </section>
 
+        <div class="recovery-panel" id="recovery-panel" hidden>
+          <div>
+            <strong>Unfinished ride found</strong>
+            <p id="recovery-description">Resume your autosaved ride or discard it.</p>
+          </div>
+          <div class="ride-buttons">
+            <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
+            <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="trainer-panel" role="tabpanel" aria-labelledby="trainer-tab" tabindex="0" hidden>
         <section class="resistance-section" aria-labelledby="resistance-title">
           <div class="section-heading">
             <div>
@@ -154,17 +168,6 @@
           <div><h3>Heart rate</h3><svg id="heart-rate-chart"></svg></div>
         </div>
         </section>
-
-        <div class="recovery-panel" id="recovery-panel" hidden>
-          <div>
-            <strong>Unfinished ride found</strong>
-            <p id="recovery-description">Resume your autosaved ride or discard it.</p>
-          </div>
-          <div class="ride-buttons">
-            <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
-            <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
-          </div>
-        </div>
       </div>
 
       <div class="tab-panel" id="routes-panel" role="tabpanel" aria-labelledby="routes-tab" tabindex="0" hidden>
