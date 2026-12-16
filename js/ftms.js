@@ -1,9 +1,9 @@
 import { connectNotifications } from "./connection.js";
 
-const FTMS_SERVICE = "fitness_machine";
-const INDOOR_BIKE_DATA = "indoor_bike_data";
-const FITNESS_MACHINE_FEATURE = "fitness_machine_feature";
-const FITNESS_MACHINE_CONTROL_POINT = "fitness_machine_control_point";
+const FTMS_SERVICE = "00001826-0000-1000-8000-00805f9b34fb";
+const INDOOR_BIKE_DATA = "00002ad2-0000-1000-8000-00805f9b34fb";
+const FITNESS_MACHINE_FEATURE = "00002acc-0000-1000-8000-00805f9b34fb";
+const FITNESS_MACHINE_CONTROL_POINT = "00002ad9-0000-1000-8000-00805f9b34fb";
 const REQUEST_CONTROL = 0x00;
 const SET_TARGET_POWER = 0x05;
 const RESPONSE_CODE = 0x80;
