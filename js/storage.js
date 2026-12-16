@@ -1,5 +1,5 @@
 const DATABASE_NAME = "just_rower";
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const SETTINGS_STORE = "settings";
 const RIDES_STORE = "rides";
 

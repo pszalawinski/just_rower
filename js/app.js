@@ -10,9 +10,19 @@ import { deleteRide, getSetting, loadRides, saveRide, saveSetting } from "./stor
 import { getHeartRateZone, getPowerZone } from "./zones.js";
 
 const elements = {
+  appTabs: document.querySelector(".app-tabs"),
+  rideTab: document.querySelector("#ride-tab"),
+  sensorsTab: document.querySelector("#sensors-tab"),
+  ridePanel: document.querySelector("#ride-panel"),
+  sensorsPanel: document.querySelector("#sensors-panel"),
   trainerButton: document.querySelector("#trainer-button"),
   heartButton: document.querySelector("#heart-button"),
   simulatorButton: document.querySelector("#simulator-button"),
+  targetPowerInput: document.querySelector("#target-power-input"),
+  targetPowerDownButton: document.querySelector("#target-power-down-button"),
+  targetPowerUpButton: document.querySelector("#target-power-up-button"),
+  targetPowerApplyButton: document.querySelector("#target-power-apply-button"),
+  ergStatus: document.querySelector("#erg-status"),
   trainerStatus: document.querySelector("#trainer-status"),
   heartStatus: document.querySelector("#heart-status"),
   rideState: document.querySelector("#ride-state"),
@@ -68,6 +78,8 @@ let latestMetrics = {};
 let pendingRide = null;
 let latestCompletedRide = null;
 let rideStorageReady = false;
+let trainerControlSupported = false;
+let targetCommandPending = false;
 let wakeLockSentinel = null;
 let wakeLockNoticeShown = false;
 
@@ -97,6 +109,36 @@ function showNotice(message, kind = "info") {
 function clearNotice() {
   elements.notice.textContent = "";
   elements.notice.hidden = true;
+}
+
+function activateTab(selectedTab, focus = false) {
+  const isRideSelected = selectedTab === elements.rideTab;
+  elements.rideTab.setAttribute("aria-selected", String(isRideSelected));
+  elements.rideTab.tabIndex = isRideSelected ? 0 : -1;
+  elements.sensorsTab.setAttribute("aria-selected", String(!isRideSelected));
+  elements.sensorsTab.tabIndex = isRideSelected ? -1 : 0;
+  elements.ridePanel.hidden = !isRideSelected;
+  elements.sensorsPanel.hidden = isRideSelected;
+  if (focus) {
+    selectedTab.focus();
+  }
+}
+
+function handleTabKeydown(event) {
+  const tabs = [elements.rideTab, elements.sensorsTab];
+  const currentIndex = tabs.indexOf(event.target);
+  let nextIndex;
+  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    nextIndex = (currentIndex + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+  } else if (event.key === "Home") {
+    nextIndex = 0;
+  } else if (event.key === "End") {
+    nextIndex = tabs.length - 1;
+  } else {
+    return;
+  }
+  event.preventDefault();
+  activateTab(tabs[nextIndex], true);
 }
 
 function setSensorStatus(sensor, state) {
@@ -159,6 +201,68 @@ function formatDuration(totalSeconds) {
   const seconds = totalSeconds % 60;
   const clock = [hours, minutes, seconds].map((value) => String(value).padStart(2, "0"));
   return hours > 0 ? clock.join(":") : clock.slice(1).join(":");
+}
+
+function updateResistanceControls() {
+  const trainerReady = Boolean(
+    connections.trainer
+    && trainerControlSupported
+    && elements.trainerStatus.dataset.state === "connected",
+  );
+  const targetPower = Number(elements.targetPowerInput.value);
+  const commandDisabled = !trainerReady || targetCommandPending;
+  elements.targetPowerDownButton.disabled = commandDisabled || !Number.isInteger(targetPower) || targetPower < 5;
+  elements.targetPowerUpButton.disabled = commandDisabled || !Number.isInteger(targetPower) || targetPower > 1995;
+  elements.targetPowerApplyButton.disabled = commandDisabled;
+}
+
+async function requestTargetPower(watts) {
+  const trainer = connections.trainer;
+  if (!trainer || !trainerControlSupported || elements.trainerStatus.dataset.state !== "connected") {
+    throw new Error("Connect a trainer that supports FTMS target-power control first.");
+  }
+
+  targetCommandPending = true;
+  elements.ergStatus.textContent = `Requesting ${watts} W target…`;
+  updateResistanceControls();
+  try {
+    await trainer.setTargetPower(watts);
+    elements.targetPowerInput.value = String(watts);
+    elements.ergStatus.textContent = `Target set to ${watts} W.`;
+    clearNotice();
+    return watts;
+  } catch (error) {
+    elements.ergStatus.textContent = "The trainer did not accept the target.";
+    throw error;
+  } finally {
+    targetCommandPending = false;
+    updateResistanceControls();
+  }
+}
+
+async function applyTargetPowerFromInput() {
+  const watts = Number(elements.targetPowerInput.value);
+  if (!Number.isInteger(watts) || watts < 0 || watts > 2000) {
+    showNotice("Target power must be a whole number from 0 to 2000 watts.", "error");
+    return;
+  }
+
+  try {
+    await requestTargetPower(watts);
+  } catch (error) {
+    showNotice(error.message, "error");
+  }
+}
+
+async function adjustTargetPower(delta) {
+  const watts = Number(elements.targetPowerInput.value);
+  if (!Number.isInteger(watts)) {
+    showNotice("Enter a whole-number target power first.", "error");
+    return;
+  }
+  const nextTarget = Math.max(0, Math.min(2000, watts + delta));
+  elements.targetPowerInput.value = String(nextTarget);
+  await applyTargetPowerFromInput();
 }
 
 function updateRideControls(ride) {
@@ -504,6 +608,10 @@ async function toggleSensor(sensor) {
 
   const onStatus = (state) => {
     setSensorStatus(sensor, state);
+    if (sensor === "trainer") {
+      trainerControlSupported = state === "connected" ? trainerControlSupported : false;
+      updateResistanceControls();
+    }
     if (state === "connected") {
       clearNotice();
       setRideState(sensor === "trainer" ? "Trainer connected" : "Heart-rate monitor connected", true);
@@ -512,6 +620,11 @@ async function toggleSensor(sensor) {
     }
   };
   const onError = (message) => showNotice(message, "error");
+  const onControlStatus = ({ supported, message }) => {
+    trainerControlSupported = supported;
+    elements.ergStatus.textContent = message;
+    updateResistanceControls();
+  };
   let hasReceivedData = false;
   const onData = (metrics) => {
     renderMetrics(metrics);
@@ -523,10 +636,15 @@ async function toggleSensor(sensor) {
 
   try {
     connections[connectionKey] = sensor === "trainer"
-      ? await connectTrainer(onData, onStatus, onError)
+      ? await connectTrainer(onData, onStatus, onError, onControlStatus)
       : await connectHeartRateMonitor(onData, onStatus, onError);
+    updateResistanceControls();
   } catch (error) {
     setSensorStatus(sensor, "disconnected");
+    if (sensor === "trainer") {
+      trainerControlSupported = false;
+      updateResistanceControls();
+    }
     if (error.name === "NotFoundError") {
       showNotice("No device was selected. Try connecting again when your sensor is ready.");
     } else {
@@ -582,9 +700,15 @@ function toggleSimulator() {
   connections.simulatorStop = startSimulator(renderMetrics);
 }
 
+elements.rideTab.addEventListener("click", () => activateTab(elements.rideTab));
+elements.sensorsTab.addEventListener("click", () => activateTab(elements.sensorsTab));
+elements.appTabs.addEventListener("keydown", handleTabKeydown);
 elements.trainerButton.addEventListener("click", () => void toggleSensor("trainer"));
 elements.heartButton.addEventListener("click", () => void toggleSensor("heartRate"));
 elements.simulatorButton.addEventListener("click", toggleSimulator);
+elements.targetPowerDownButton.addEventListener("click", () => void adjustTargetPower(-5));
+elements.targetPowerUpButton.addEventListener("click", () => void adjustTargetPower(5));
+elements.targetPowerApplyButton.addEventListener("click", () => void applyTargetPowerFromInput());
 elements.settingsForm.addEventListener("submit", (event) => void saveSettingsFromForm(event));
 elements.rideDetailsForm.addEventListener("submit", (event) => void saveRideDetails(event));
 elements.rideStartButton.addEventListener("click", startRide);

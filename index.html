@@ -18,50 +18,51 @@
         <span class="topbar-label">INDOOR CYCLING</span>
       </header>
 
-      <section class="intro" aria-labelledby="page-title">
-        <div>
-          <p class="eyebrow">YOUR RIDE, YOUR PACE</p>
-          <h1 id="page-title">Ride dashboard</h1>
-          <p class="intro-copy">Connect your trainer and heart-rate monitor, or start a simulated ride.</p>
-        </div>
-        <div class="ride-indicator" aria-live="polite">
-          <span class="indicator-dot" aria-hidden="true"></span>
-          <span id="ride-state">Ready when you are</span>
-        </div>
-      </section>
+      <nav class="app-tabs" role="tablist" aria-label="App sections">
+        <button class="app-tab" id="ride-tab" type="button" role="tab" aria-selected="true" aria-controls="ride-panel" tabindex="0">Ride</button>
+        <button class="app-tab" id="sensors-tab" type="button" role="tab" aria-selected="false" aria-controls="sensors-panel" tabindex="-1">Sensors</button>
+      </nav>
 
-      <section class="connection-panel" aria-labelledby="connections-title">
-        <div class="section-heading">
+      <div class="tab-panel" id="ride-panel" role="tabpanel" aria-labelledby="ride-tab" tabindex="0">
+        <section class="intro" aria-labelledby="page-title">
           <div>
-            <p class="eyebrow">GET CONNECTED</p>
-            <h2 id="connections-title">Sensors</h2>
+            <p class="eyebrow">YOUR RIDE, YOUR PACE</p>
+            <h1 id="page-title">Ride dashboard</h1>
+            <p class="intro-copy">Start a ride, or connect your devices from the Sensors tab.</p>
           </div>
-          <span class="connection-hint">Bluetooth access is requested when you connect</span>
-        </div>
-        <div class="sensor-list">
-          <article class="sensor-card">
-            <div class="sensor-icon trainer-icon" aria-hidden="true">⌁</div>
-            <div class="sensor-info">
-              <h3>Bike trainer</h3>
-              <p>Wahoo KICKR CORE · FTMS</p>
-            </div>
-            <span class="sensor-status" id="trainer-status" data-state="disconnected">Not connected</span>
-            <button class="button button-secondary" id="trainer-button" type="button">Connect trainer</button>
-          </article>
-          <article class="sensor-card">
-            <div class="sensor-icon heart-icon" aria-hidden="true">♡</div>
-            <div class="sensor-info">
-              <h3>Heart rate</h3>
-              <p>Fenix 6X Pro or another BLE sensor</p>
-            </div>
-            <span class="sensor-status" id="heart-status" data-state="disconnected">Not connected</span>
-            <button class="button button-secondary" id="heart-button" type="button">Connect HR</button>
-          </article>
-        </div>
-        <p class="compatibility-note">Bluetooth connections to the Wahoo KICKR CORE and Fenix 6X Pro have been confirmed.</p>
-      </section>
+          <div class="ride-indicator" aria-live="polite">
+            <span class="indicator-dot" aria-hidden="true"></span>
+            <span id="ride-state">Ready when you are</span>
+          </div>
+        </section>
 
-      <section class="metrics-section" aria-labelledby="metrics-title">
+        <section class="ride-controls-section" aria-labelledby="ride-controls-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">TRACK A SESSION</p>
+              <h2 id="ride-controls-title">Ride controls</h2>
+            </div>
+            <div class="ride-save-state" id="ride-save-state" role="status" aria-live="polite">Ready to record</div>
+          </div>
+          <div class="ride-buttons">
+            <button class="button button-sim" id="ride-start-button" type="button" disabled>Start ride</button>
+            <button class="button button-secondary" id="ride-pause-button" type="button" disabled>Pause</button>
+            <button class="button button-secondary" id="ride-resume-button" type="button" disabled>Resume</button>
+            <button class="button button-danger" id="ride-stop-button" type="button" disabled>Finish ride</button>
+          </div>
+          <div class="recovery-panel" id="recovery-panel" hidden>
+            <div>
+              <strong>Unfinished ride found</strong>
+              <p id="recovery-description">Resume your autosaved ride or discard it.</p>
+            </div>
+            <div class="ride-buttons">
+              <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
+              <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="metrics-section" aria-labelledby="metrics-title">
         <div class="section-heading metrics-heading">
           <div>
             <p class="eyebrow">LIVE DATA</p>
@@ -105,59 +106,56 @@
             <span class="metric-note">Elapsed ride time</span>
           </article>
         </div>
-      </section>
+        </section>
 
-      <section class="ride-controls-section" aria-labelledby="ride-controls-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">TRACK A SESSION</p>
-            <h2 id="ride-controls-title">Ride controls</h2>
+        <section class="resistance-section" aria-labelledby="resistance-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">TRAINER CONTROL</p>
+              <h2 id="resistance-title">ERG target power</h2>
+            </div>
+            <span class="connection-hint">Requires FTMS target-power support</span>
           </div>
-          <div class="ride-save-state" id="ride-save-state" role="status" aria-live="polite">Ready to record</div>
-        </div>
-        <div class="ride-buttons">
-          <button class="button button-sim" id="ride-start-button" type="button" disabled>Start ride</button>
-          <button class="button button-secondary" id="ride-pause-button" type="button" disabled>Pause</button>
-          <button class="button button-secondary" id="ride-resume-button" type="button" disabled>Resume</button>
-          <button class="button button-danger" id="ride-stop-button" type="button" disabled>Finish ride</button>
-        </div>
-        <div class="recovery-panel" id="recovery-panel" hidden>
-          <div>
-            <strong>Unfinished ride found</strong>
-            <p id="recovery-description">Resume your autosaved ride or discard it.</p>
+          <div class="target-power-controls">
+            <button class="button button-secondary" id="target-power-down-button" type="button" disabled aria-label="Decrease target power by 5 watts">−5 W</button>
+            <label class="setting-field target-power-field">
+              <span>Target</span>
+              <span class="field-control">
+                <input id="target-power-input" type="number" min="0" max="2000" step="1" value="150" inputmode="numeric">
+                <span>W</span>
+              </span>
+            </label>
+            <button class="button button-secondary" id="target-power-up-button" type="button" disabled aria-label="Increase target power by 5 watts">+5 W</button>
+            <button class="button button-sim" id="target-power-apply-button" type="button" disabled>Set target</button>
+            <span id="erg-status" role="status" aria-live="polite">Connect a compatible trainer to control resistance.</span>
           </div>
-          <div class="ride-buttons">
-            <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
-            <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="ride-details-section" aria-labelledby="ride-details-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">OPTIONAL</p>
-            <h2 id="ride-details-title">Ride title &amp; notes</h2>
+        <section class="ride-details-section" aria-labelledby="ride-details-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">OPTIONAL</p>
+              <h2 id="ride-details-title">Ride title &amp; notes</h2>
+            </div>
+            <span class="connection-hint">Editable before or after a ride</span>
           </div>
-          <span class="connection-hint">Editable before or after a ride</span>
-        </div>
-        <form id="ride-details-form">
-          <label class="setting-field">
-            <span>Title</span>
-            <input id="ride-title" name="title" type="text" maxlength="100" placeholder="Evening spin">
-          </label>
-          <label class="setting-field">
-            <span>Notes</span>
-            <textarea id="ride-notes" name="notes" rows="3" maxlength="2000" placeholder="Optional notes about this ride"></textarea>
-          </label>
-          <div class="settings-actions">
-            <button class="button button-secondary" type="submit">Save ride details</button>
-            <span id="ride-details-status" role="status" aria-live="polite"></span>
-          </div>
-        </form>
-      </section>
+          <form id="ride-details-form">
+            <label class="setting-field">
+              <span>Title</span>
+              <input id="ride-title" name="title" type="text" maxlength="100" placeholder="Evening spin">
+            </label>
+            <label class="setting-field">
+              <span>Notes</span>
+              <textarea id="ride-notes" name="notes" rows="3" maxlength="2000" placeholder="Optional notes about this ride"></textarea>
+            </label>
+            <div class="settings-actions">
+              <button class="button button-secondary" type="submit">Save ride details</button>
+              <span id="ride-details-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
 
-      <section class="ride-summary-section" id="ride-summary-section" aria-labelledby="ride-summary-title" hidden>
+        <section class="ride-summary-section" id="ride-summary-section" aria-labelledby="ride-summary-title" hidden>
         <div class="section-heading">
           <div>
             <p class="eyebrow">SESSION REPORT</p>
@@ -179,9 +177,9 @@
           <div><h3>Power</h3><svg id="power-chart"></svg></div>
           <div><h3>Heart rate</h3><svg id="heart-rate-chart"></svg></div>
         </div>
-      </section>
+        </section>
 
-      <section class="settings-section" aria-labelledby="settings-title">
+        <section class="settings-section" aria-labelledby="settings-title">
         <div class="section-heading">
           <div>
             <p class="eyebrow">PERSONALIZE</p>
@@ -220,7 +218,41 @@
             <span id="settings-status" role="status" aria-live="polite"></span>
           </div>
         </form>
-      </section>
+        </section>
+      </div>
+
+      <div class="tab-panel" id="sensors-panel" role="tabpanel" aria-labelledby="sensors-tab" tabindex="0" hidden>
+        <section class="connection-panel" aria-labelledby="connections-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">GET CONNECTED</p>
+              <h2 id="connections-title">Sensors</h2>
+            </div>
+            <span class="connection-hint">Bluetooth access is requested when you connect</span>
+          </div>
+          <div class="sensor-list">
+            <article class="sensor-card">
+              <div class="sensor-icon trainer-icon" aria-hidden="true">⌁</div>
+              <div class="sensor-info">
+                <h3>Bike trainer</h3>
+                <p>Wahoo KICKR CORE · FTMS</p>
+              </div>
+              <span class="sensor-status" id="trainer-status" data-state="disconnected">Not connected</span>
+              <button class="button button-secondary" id="trainer-button" type="button">Connect trainer</button>
+            </article>
+            <article class="sensor-card">
+              <div class="sensor-icon heart-icon" aria-hidden="true">♡</div>
+              <div class="sensor-info">
+                <h3>Heart rate</h3>
+                <p>Fenix 6X Pro or another BLE sensor</p>
+              </div>
+              <span class="sensor-status" id="heart-status" data-state="disconnected">Not connected</span>
+              <button class="button button-secondary" id="heart-button" type="button">Connect HR</button>
+            </article>
+          </div>
+          <p class="compatibility-note">Bluetooth connections to the Wahoo KICKR CORE and Fenix 6X Pro have been confirmed.</p>
+        </section>
+      </div>
 
       <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 
