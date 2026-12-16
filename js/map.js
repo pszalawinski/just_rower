@@ -45,7 +45,6 @@ export function loadLeaflet() {
 const ROUTE_LINE_STYLE = { color: "#c5f36b", weight: 3, opacity: 0.9 };
 const DRAWN_LINE_STYLE = { color: "#f1c879", weight: 2, opacity: 0.85, dashArray: "6 6" };
 const DRAWN_POINT_STYLE = { color: "#f1c879", radius: 5, weight: 2, fillOpacity: 0.9 };
-const PROGRESS_STYLE = { color: "#ffffff", radius: 7, weight: 3, fillColor: "#c5f36b", fillOpacity: 1 };
 
 export function createRouteMap(container, { onDrawnPointsChange = () => {}, tileApiKey = "", preview = false } = {}) {
   if (typeof L === "undefined") {
@@ -111,12 +110,15 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
     if (!route) {
       return;
     }
+    map.invalidateSize();
     const polyline = L.polyline(route.points.map((point) => [point.lat, point.lng]), ROUTE_LINE_STYLE);
     routeLayer = L.layerGroup([polyline]).addTo(map);
     if (fit) {
       map.fitBounds(polyline.getBounds(), { padding: [24, 24] });
     }
   }
+
+  const PROGRESS_ICON = L.divIcon({ className: "progress-dot", iconSize: [18, 18], iconAnchor: [9, 9] });
 
   function setProgress(route, distanceMeters) {
     if (progressMarker) {
@@ -131,7 +133,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
     const to = route.points[index + 1];
     const lat = from.lat + (to.lat - from.lat) * ratio;
     const lng = from.lng + (to.lng - from.lng) * ratio;
-    progressMarker = L.circleMarker([lat, lng], PROGRESS_STYLE).addTo(map);
+    progressMarker = L.marker([lat, lng], { icon: PROGRESS_ICON, keyboard: false }).addTo(map);
   }
 
   function findRoutePosition(route, distanceMeters) {

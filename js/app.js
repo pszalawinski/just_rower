@@ -453,29 +453,30 @@ function selectRoute(routeId) {
   if (routeMap) {
     routeMap.displayRoute(route);
   }
-  if (route && miniMap) {
-    miniMap.displayRoute(route);
-    miniMap.refresh();
-  }
+  void ensureMiniMap();
   renderRouteList();
   updateRouteProgressStatus(rideTracker.getRide());
 }
 
 async function ensureMiniMap() {
-  if (miniMap) {
-    return;
-  }
-  const leafletLoaded = await loadLeaflet();
-  if (!leafletLoaded || miniMap) {
+  const route = activeRoute();
+  if (!route || elements.routeCardSection.hidden) {
     return;
   }
 
-  miniMap = createRouteMap(elements.miniMap, { preview: true });
-  const route = activeRoute();
-  if (route && !elements.routeCardSection.hidden) {
-    miniMap.displayRoute(route);
-    miniMap.refresh();
+  const leafletLoaded = await loadLeaflet();
+  if (!leafletLoaded) {
+    return;
   }
+
+  if (!miniMap) {
+    miniMap = createRouteMap(elements.miniMap, {
+      preview: true,
+      tileApiKey: settings.mapApiKey,
+    });
+  }
+  miniMap.displayRoute(route);
+  miniMap.refresh();
 }
 
 async function removeRoute(route) {
@@ -1194,4 +1195,4 @@ async function initializeRoutes() {
 }
 
 void initializeRoutes();
-void ensureMiniMap();
+void loadLeaflet();
