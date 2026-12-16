@@ -452,7 +452,6 @@ function selectRoute(routeId) {
   activeRouteId = routeId;
   lastSentGrade = null;
   const route = activeRoute();
-  elements.routeCardSection.hidden = !route;
   if (routeMap) {
     routeMap.displayRoute(route);
   }
@@ -462,11 +461,6 @@ function selectRoute(routeId) {
 }
 
 async function ensureMiniMap() {
-  const route = activeRoute();
-  if (!route || elements.routeCardSection.hidden) {
-    return;
-  }
-
   const leafletLoaded = await loadLeaflet();
   if (!leafletLoaded) {
     return;
@@ -478,8 +472,11 @@ async function ensureMiniMap() {
       tileApiKey: settings.mapApiKey,
     });
   }
-  miniMap.displayRoute(route);
-  miniMap.refresh();
+  const route = activeRoute();
+  if (route) {
+    miniMap.displayRoute(route);
+    miniMap.refresh();
+  }
 }
 
 async function removeRoute(route) {
@@ -498,7 +495,6 @@ async function removeRoute(route) {
     if (routeMap) {
       routeMap.displayRoute(activeRoute());
     }
-    elements.routeCardSection.hidden = !activeRoute();
     miniMap?.displayRoute(activeRoute());
     elements.gpxStatus.textContent = "Route deleted.";
     updateRouteProgressStatus(rideTracker.getRide());
@@ -546,9 +542,7 @@ function updateRouteProgressStatus(ride) {
       })();
 
   elements.gradeStatus.textContent = progressText;
-  elements.routeCardProgress.textContent = route
-    ? progressText
-    : elements.routeCardProgress.textContent;
+  elements.routeCardProgress.textContent = progressText;
 }
 
 async function maybeUpdateGrade(ride) {
@@ -1199,4 +1193,4 @@ async function initializeRoutes() {
 }
 
 void initializeRoutes();
-void loadLeaflet();
+void ensureMiniMap();
