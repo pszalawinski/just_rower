@@ -94,7 +94,11 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
   }
 
   const device = await navigator.bluetooth.requestDevice({
-    filters: [{ services: [FTMS_SERVICE] }],
+    filters: [
+      { services: [FTMS_SERVICE] },
+      { namePrefix: "KICKR" },
+      { namePrefix: "Wahoo" },
+    ],
     optionalServices: [FTMS_SERVICE],
   });
 

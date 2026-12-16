@@ -646,7 +646,9 @@ async function toggleSensor(sensor) {
       updateResistanceControls();
     }
     if (error.name === "NotFoundError") {
-      showNotice("No device was selected. Try connecting again when your sensor is ready.");
+      showNotice(sensor === "trainer"
+        ? "No trainer was selected. Make sure your KICKR is powered on and choose it from the Bluetooth picker."
+        : "No device was selected. Try connecting again when your sensor is ready.");
     } else {
       showNotice(error.message, "error");
     }
