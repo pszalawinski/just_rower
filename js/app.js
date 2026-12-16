@@ -5,7 +5,7 @@ import { connectTrainer } from "./ftms.js";
 import { parseGpx } from "./gpx.js";
 import { buildRoute, routeStateAtDistance } from "./grade.js";
 import { connectHeartRateMonitor } from "./heartrate.js";
-import { createRouteMap } from "./map.js";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js";
 import { createRideTracker, summarizeRide } from "./ride.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js";
 import { startSimulator } from "./simulator.js";
@@ -101,7 +101,7 @@ let wakeLockNoticeShown = false;
 let routes = [];
 let activeRouteId = null;
 let routeMap = null;
-let routeMapUnavailable = false;
+let routeMapLoading = false;
 let simulationSupported = false;
 let gradeCommandPending = false;
 let lastSentGrade = null;
@@ -163,7 +163,7 @@ function activateTab(selectedTab, focus = false) {
     panel.hidden = !isSelected;
   }
   if (selectedTab === appTabs[2].tab) {
-    ensureRouteMap();
+    void ensureRouteMap();
   }
   if (focus) {
     selectedTab.focus();
@@ -257,28 +257,40 @@ function formatRouteDistance(meters) {
   return `${displayDistance.toFixed(2)} ${settings.units}`;
 }
 
-function ensureRouteMap() {
+async function ensureRouteMap() {
   if (routeMap) {
     routeMap.refresh();
     return;
   }
-  if (routeMapUnavailable) {
+  if (routeMapLoading) {
     return;
   }
 
-  routeMap = createRouteMap(elements.routeMap, {
-    onPointsChange: updateDrawControls,
-    tileApiKey: settings.mapApiKey,
-  });
-  if (!routeMap) {
-    routeMapUnavailable = true;
+  routeMapLoading = true;
+  elements.routeMap.classList.add("route-map-unavailable");
+  elements.routeMap.textContent = "Loading map…";
+  try {
+    const leafletLoaded = await loadLeaflet();
+    if (routeMap) {
+      return;
+    }
+    if (!leafletLoaded) {
+      showMapUnavailable(elements.routeMap);
+      updateDrawControls();
+      return;
+    }
+
+    routeMap = createRouteMap(elements.routeMap, {
+      onPointsChange: updateDrawControls,
+      tileApiKey: settings.mapApiKey,
+    });
     updateDrawControls();
-    return;
-  }
-  updateDrawControls();
-  const route = activeRoute();
-  if (route) {
-    routeMap.displayRoute(route);
+    const route = activeRoute();
+    if (route) {
+      routeMap.displayRoute(route);
+    }
+  } finally {
+    routeMapLoading = false;
   }
 }
 
