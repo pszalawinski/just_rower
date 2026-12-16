@@ -15,9 +15,11 @@ import { getHeartRateZone, getPowerZone } from "./zones.js";
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
   rideTab: document.querySelector("#ride-tab"),
+  trainerTab: document.querySelector("#trainer-tab"),
   routesTab: document.querySelector("#routes-tab"),
   settingsTab: document.querySelector("#settings-tab"),
   ridePanel: document.querySelector("#ride-panel"),
+  trainerPanel: document.querySelector("#trainer-panel"),
   routesPanel: document.querySelector("#routes-panel"),
   settingsPanel: document.querySelector("#settings-panel"),
   trainerStatus: document.querySelector("#trainer-status"),
@@ -112,6 +114,7 @@ let gradeErrorShown = false;
 
 const appTabs = [
   { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
+  { tab: document.querySelector("#trainer-tab"), panel: document.querySelector("#trainer-panel") },
   { tab: document.querySelector("#routes-tab"), panel: document.querySelector("#routes-panel") },
   { tab: document.querySelector("#settings-tab"), panel: document.querySelector("#settings-panel") },
 ];
@@ -1130,6 +1133,7 @@ function toggleSimulator() {
 }
 
 elements.rideTab.addEventListener("click", () => activateTab(elements.rideTab));
+elements.trainerTab.addEventListener("click", () => activateTab(elements.trainerTab));
 elements.routesTab.addEventListener("click", () => activateTab(elements.routesTab));
 elements.settingsTab.addEventListener("click", () => activateTab(elements.settingsTab));
 elements.appTabs.addEventListener("keydown", handleTabKeydown);
