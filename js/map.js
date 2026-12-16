@@ -1,4 +1,4 @@
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const TILE_URL = "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION = "&copy; OpenStreetMap contributors &copy; CARTO";
 const LEAFLET_TIMEOUT_MS = 10000;
 const LEAFLET_SOURCES = [
@@ -81,7 +81,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
   container.classList.remove("route-map-unavailable");
   window.requestAnimationFrame(() => map.invalidateSize());
   const tileUrl = tileApiKey
-    ? `${TILE_URL}${TILE_URL.includes("?") ? "&" : "?"}api_key=${encodeURIComponent(tileApiKey)}`
+    ? `${TILE_URL}?key=${encodeURIComponent(tileApiKey)}`
     : TILE_URL;
   L.tileLayer(tileUrl, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
 
