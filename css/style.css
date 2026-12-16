@@ -346,7 +346,8 @@ h2 {
 .ride-controls-section,
 .ride-details-section,
 .ride-summary-section,
-.resistance-section {
+.resistance-section,
+.routes-section {
   margin-top: 18px;
   padding: 23px;
   border: 1px solid var(--border);
@@ -685,6 +686,145 @@ h2 {
   line-height: 1.5;
 }
 
+.route-map {
+  height: 320px;
+  overflow: hidden;
+  border: 1px solid #29322b;
+  border-radius: 12px;
+  background: #121714;
+}
+
+.route-map-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.leaflet-container {
+  background: #121714;
+  font-family: inherit;
+}
+
+.route-draw-controls,
+.route-import-row,
+.route-save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 13px;
+}
+
+.route-import-row,
+.route-draw-controls {
+  align-items: center;
+}
+
+.route-name-field {
+  flex: 1;
+  max-width: 320px;
+}
+
+.route-import-label {
+  cursor: pointer;
+}
+
+#gpx-status,
+#grade-status {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.route-list-wrap {
+  margin-top: 22px;
+}
+
+.route-list-wrap h3 {
+  margin-bottom: 10px;
+  color: #aeb9b0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.route-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #29322b;
+  border-radius: 12px;
+  background: #151a17;
+}
+
+.route-card[data-active="true"] {
+  border-color: #3d512d;
+  background: linear-gradient(135deg, #1d2819, #171d18 72%);
+}
+
+.route-info {
+  min-width: 0;
+}
+
+.route-info strong {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-info p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.route-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.grade-sim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 17px;
+  border-top: 1px solid var(--border);
+}
+
+.grade-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.grade-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
 .notice[data-kind="error"] {
   border-color: #583b38;
   background: #251b1a;
@@ -722,8 +862,23 @@ h2 {
   .ride-controls-section,
   .ride-details-section,
   .ride-summary-section,
-  .resistance-section {
+  .resistance-section,
+  .routes-section {
     padding: 17px;
+  }
+
+  .route-map {
+    height: 260px;
+  }
+
+  .route-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .grade-sim-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .settings-grid {
@@ -771,7 +926,8 @@ h2 {
   .ride-controls-section,
   .ride-details-section,
   .ride-summary-section,
-  .resistance-section {
+  .resistance-section,
+  .routes-section {
     padding: 14px;
   }
 

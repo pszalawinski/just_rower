@@ -16,6 +16,16 @@ function average(samples, key) {
 export function summarizeRide(ride) {
   const powers = ride.samples.map((sample) => sample.powerW).filter(Number.isFinite);
   const maxPowerW = powers.reduce((maximum, power) => Math.max(maximum, power), -Infinity);
+  let elevationGainMeters = 0;
+  let previousElevation = null;
+  for (const sample of ride.samples) {
+    if (Number.isFinite(sample.elevationMeters)) {
+      if (previousElevation !== null && sample.elevationMeters > previousElevation) {
+        elevationGainMeters += sample.elevationMeters - previousElevation;
+      }
+      previousElevation = sample.elevationMeters;
+    }
+  }
   return {
     durationSeconds: ride.durationSeconds,
     distanceMeters: ride.distanceMeters,
@@ -23,7 +33,7 @@ export function summarizeRide(ride) {
     maxPowerW: powers.length ? maxPowerW : null,
     averageHeartRateBpm: average(ride.samples, "heartRateBpm"),
     averageCadenceRpm: average(ride.samples, "cadenceRpm"),
-    elevationGainMeters: 0,
+    elevationGainMeters,
   };
 }
 
@@ -98,7 +108,7 @@ export function createRideTracker({ getMetrics, onUpdate }) {
       heartRateBpm: Number.isFinite(metrics.heartRateBpm) ? metrics.heartRateBpm : null,
       cadenceRpm: Number.isFinite(metrics.cadenceRpm) ? metrics.cadenceRpm : null,
       distanceMeters: ride.distanceMeters,
-      elevationMeters: null,
+      elevationMeters: Number.isFinite(metrics.elevationMeters) ? metrics.elevationMeters : null,
     };
 
     const lastSample = ride.samples[ride.samples.length - 1];
@@ -126,7 +136,7 @@ export function createRideTracker({ getMetrics, onUpdate }) {
   }
 
   return {
-    start({ title = "", notes = "" } = {}) {
+    start({ title = "", notes = "", routeId = null } = {}) {
       if (ride && ride.status !== "completed") {
         throw new Error("Finish or resume the current ride before starting another.");
       }
@@ -136,6 +146,7 @@ export function createRideTracker({ getMetrics, onUpdate }) {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
         title: title.trim(),
         notes: notes.trim(),
+        routeId,
         startedAt: new Date().toISOString(),
         endedAt: null,
         status: "in_progress",

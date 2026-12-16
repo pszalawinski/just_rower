@@ -6,8 +6,10 @@ const FITNESS_MACHINE_FEATURE = "00002acc-0000-1000-8000-00805f9b34fb";
 const FITNESS_MACHINE_CONTROL_POINT = "00002ad9-0000-1000-8000-00805f9b34fb";
 const REQUEST_CONTROL = 0x00;
 const SET_TARGET_POWER = 0x05;
+const SET_INDOOR_BIKE_SIMULATION = 0x11;
 const RESPONSE_CODE = 0x80;
 const TARGET_POWER_FEATURE = 0x00000008;
+const SIMULATION_FEATURE = 0x00002000;
 const CONTROL_POINT_TIMEOUT_MS = 5000;
 
 const CONTROL_POINT_RESULTS = new Map([
@@ -104,13 +106,17 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
 
   let controlPoint = null;
   let controlSupported = false;
+  let ergSupported = false;
+  let simulationSupported = false;
   let hasControl = false;
   let pendingResponse = null;
   let commandQueue = Promise.resolve();
 
-  const reportControlStatus = (supported, message) => {
-    controlSupported = supported;
-    onControlStatus({ supported, message });
+  const reportControlStatus = (nextErgSupported, nextSimulationSupported, message) => {
+    ergSupported = nextErgSupported;
+    simulationSupported = nextSimulationSupported;
+    controlSupported = ergSupported || simulationSupported;
+    onControlStatus({ supported: ergSupported, simulationSupported, message });
   };
 
   const clearControlPoint = (error) => {
@@ -152,7 +158,7 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
 
   async function initializeControlPoint(service) {
     clearControlPoint(new Error("The trainer connection changed before the request completed."));
-    reportControlStatus(false, "Checking ERG support…");
+    reportControlStatus(false, false, "Checking trainer control modes…");
 
     try {
       const feature = await service.getCharacteristic(FITNESS_MACHINE_FEATURE);
@@ -162,18 +168,25 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
       }
 
       const targetSettingFeatures = features.getUint32(4, true);
-      if ((targetSettingFeatures & TARGET_POWER_FEATURE) === 0) {
-        reportControlStatus(false, "This trainer does not advertise target-power (ERG) control.");
+      const nextErgSupported = (targetSettingFeatures & TARGET_POWER_FEATURE) !== 0;
+      const nextSimulationSupported = (targetSettingFeatures & SIMULATION_FEATURE) !== 0;
+      if (!nextErgSupported && !nextSimulationSupported) {
+        reportControlStatus(false, false, "This trainer does not advertise ERG or simulation control.");
         return;
       }
 
       controlPoint = await service.getCharacteristic(FITNESS_MACHINE_CONTROL_POINT);
       await controlPoint.startNotifications();
       controlPoint.addEventListener("characteristicvaluechanged", handleControlPointResponse);
-      reportControlStatus(true, "ERG control is ready.");
+      const message = nextErgSupported && nextSimulationSupported
+        ? "ERG and simulation control are ready."
+        : nextErgSupported
+          ? "ERG control is ready."
+          : "Simulation control is ready; this trainer does not advertise ERG.";
+      reportControlStatus(nextErgSupported, nextSimulationSupported, message);
     } catch (error) {
       clearControlPoint(error);
-      reportControlStatus(false, `ERG control is unavailable: ${error.message}`);
+      reportControlStatus(false, false, `Trainer control is unavailable: ${error.message}`);
       onError(`Could not initialize trainer control: ${error.message}`);
     }
   }
@@ -184,7 +197,7 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
     onConnected: initializeControlPoint,
     onDisconnected() {
       clearControlPoint(new Error("The trainer disconnected before the request completed."));
-      reportControlStatus(false, "Trainer disconnected; ERG control is unavailable.");
+      reportControlStatus(false, false, "Trainer disconnected; trainer control is unavailable.");
     },
     onValue(event) {
       try {
@@ -199,7 +212,7 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
 
   async function sendProcedure(opcode, parameters = []) {
     if (!controlSupported || !controlPoint) {
-      throw new Error("Connect a trainer that supports FTMS target-power control first.");
+      throw new Error("Connect a trainer that supports FTMS control first.");
     }
     if (pendingResponse) {
       throw new Error("A trainer control request is already in progress.");
@@ -253,8 +266,35 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
         hasControl = true;
       }
       await sendProcedure(SET_TARGET_POWER, [watts & 0xff, (watts >> 8) & 0xff]);
-      onControlStatus({ supported: true, message: `ERG target set to ${watts} W.` });
       return watts;
+    });
+    commandQueue = command.then(() => undefined, () => undefined);
+    return command;
+  }
+
+  function setSimulation({ gradePercent, rollingResistanceCoefficient = 0.004, windSpeedKph = 0 }) {
+    if (!Number.isFinite(gradePercent) || gradePercent < -40 || gradePercent > 40) {
+      return Promise.reject(new RangeError("Grade must be between -40% and 40%."));
+    }
+
+    const gradeRaw = Math.round(gradePercent * 100);
+    const crrRaw = Math.round(rollingResistanceCoefficient * 10000);
+    const windRaw = Math.round(windSpeedKph * 1000);
+    const parameters = [
+      gradeRaw & 0xff,
+      (gradeRaw >> 8) & 0xff,
+      crrRaw & 0xff,
+      windRaw & 0xff,
+      (windRaw >> 8) & 0xff,
+    ];
+
+    const command = commandQueue.then(async () => {
+      if (!hasControl) {
+        await sendProcedure(REQUEST_CONTROL);
+        hasControl = true;
+      }
+      await sendProcedure(SET_INDOOR_BIKE_SIMULATION, parameters);
+      return gradePercent;
     });
     commandQueue = command.then(() => undefined, () => undefined);
     return command;
@@ -263,5 +303,6 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
   return {
     ...connection,
     setTargetPower,
+    setSimulation,
   };
 }

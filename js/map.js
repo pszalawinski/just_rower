@@ -1,0 +1,136 @@
+const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const TILE_ATTRIBUTION = "&copy; OpenStreetMap contributors &copy; CARTO";
+
+const ROUTE_LINE_STYLE = { color: "#c5f36b", weight: 3, opacity: 0.9 };
+const DRAWN_LINE_STYLE = { color: "#f1c879", weight: 2, opacity: 0.85, dashArray: "6 6" };
+const DRAWN_POINT_STYLE = { color: "#f1c879", radius: 5, weight: 2, fillOpacity: 0.9 };
+const PROGRESS_STYLE = { color: "#ffffff", radius: 7, weight: 3, fillColor: "#c5f36b", fillOpacity: 1 };
+
+export function createRouteMap(container, { onDrawnPointsChange = () => {}, tileApiKey = "" } = {}) {
+  if (typeof L === "undefined") {
+    container.textContent = "The map could not load. Leaflet is unavailable; check your connection and reload.";
+    container.classList.add("route-map-unavailable");
+    return null;
+  }
+
+  const map = L.map(container).setView([30, 5], 2);
+  const tileUrl = tileApiKey
+    ? `${TILE_URL}${TILE_URL.includes("?") ? "&" : "?"}api_key=${encodeURIComponent(tileApiKey)}`
+    : TILE_URL;
+  L.tileLayer(tileUrl, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
+
+  let routeLayer = null;
+  let progressMarker = null;
+  let drawing = false;
+  let drawnPoints = [];
+  let drawnLayer = null;
+
+  function refreshDrawnLayer() {
+    if (drawnLayer) {
+      map.removeLayer(drawnLayer);
+      drawnLayer = null;
+    }
+    if (drawnPoints.length > 0) {
+      drawnLayer = L.layerGroup(
+        drawnPoints.map((point) => L.circleMarker([point.lat, point.lng], DRAWN_POINT_STYLE)),
+      );
+      if (drawnPoints.length > 1) {
+        drawnLayer.addLayer(L.polyline(drawnPoints.map((point) => [point.lat, point.lng]), DRAWN_LINE_STYLE));
+      }
+      drawnLayer.addTo(map);
+    }
+    onDrawnPointsChange(drawnPoints.length);
+  }
+
+  map.on("click", (event) => {
+    if (!drawing) {
+      return;
+    }
+    drawnPoints.push({ lat: event.latlng.lat, lng: event.latlng.lng, elevationMeters: 0 });
+    refreshDrawnLayer();
+  });
+
+  function displayRoute(route, fit = true) {
+    if (routeLayer) {
+      map.removeLayer(routeLayer);
+      routeLayer = null;
+    }
+    setProgress(null);
+    if (!route) {
+      return;
+    }
+    const polyline = L.polyline(route.points.map((point) => [point.lat, point.lng]), ROUTE_LINE_STYLE);
+    routeLayer = L.layerGroup([polyline]).addTo(map);
+    if (fit) {
+      map.fitBounds(polyline.getBounds(), { padding: [24, 24] });
+    }
+  }
+
+  function setProgress(route, distanceMeters) {
+    if (progressMarker) {
+      map.removeLayer(progressMarker);
+      progressMarker = null;
+    }
+    if (!route || !Number.isFinite(distanceMeters) || distanceMeters < 0) {
+      return;
+    }
+    const { index, ratio } = findRoutePosition(route, Math.min(route.distanceMeters, distanceMeters));
+    const from = route.points[index];
+    const to = route.points[index + 1];
+    const lat = from.lat + (to.lat - from.lat) * ratio;
+    const lng = from.lng + (to.lng - from.lng) * ratio;
+    progressMarker = L.circleMarker([lat, lng], PROGRESS_STYLE).addTo(map);
+  }
+
+  function findRoutePosition(route, distanceMeters) {
+    const cumulative = route.cumulativeMeters;
+    let low = 0;
+    let high = cumulative.length - 1;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (cumulative[middle] <= distanceMeters) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    const segmentLength = cumulative[high] - cumulative[low];
+    const ratio = segmentLength > 0 ? (distanceMeters - cumulative[low]) / segmentLength : 0;
+    return { index: low, ratio };
+  }
+
+  return {
+    displayRoute,
+    setProgress,
+    beginDraw() {
+      drawing = true;
+      container.style.cursor = "crosshair";
+    },
+    endDraw() {
+      drawing = false;
+      container.style.cursor = "";
+    },
+    isDrawing() {
+      return drawing;
+    },
+    removeLastDrawnPoint() {
+      if (drawnPoints.length > 0) {
+        drawnPoints.pop();
+        refreshDrawnLayer();
+      }
+    },
+    clearDrawn() {
+      drawnPoints = [];
+      refreshDrawnLayer();
+    },
+    getDrawnPoints() {
+      return [...drawnPoints];
+    },
+    refresh() {
+      window.setTimeout(() => map.invalidateSize(), 0);
+    },
+    destroy() {
+      map.remove();
+    },
+  };
+}

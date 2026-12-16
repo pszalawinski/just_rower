@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#101412">
     <title>just_rower | Indoor ride</title>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script type="module" src="js/app.js"></script>
   </head>
   <body>
@@ -21,6 +23,7 @@
       <nav class="app-tabs" role="tablist" aria-label="App sections">
         <button class="app-tab" id="ride-tab" type="button" role="tab" aria-selected="true" aria-controls="ride-panel" tabindex="0">Ride</button>
         <button class="app-tab" id="sensors-tab" type="button" role="tab" aria-selected="false" aria-controls="sensors-panel" tabindex="-1">Sensors</button>
+        <button class="app-tab" id="routes-tab" type="button" role="tab" aria-selected="false" aria-controls="routes-panel" tabindex="-1">Routes</button>
       </nav>
 
       <div class="tab-panel" id="ride-panel" role="tabpanel" aria-labelledby="ride-tab" tabindex="0">
@@ -212,6 +215,11 @@
               </select>
               <small>Applies to speed and distance</small>
             </label>
+            <label class="setting-field">
+              <span>Map API key</span>
+              <span class="field-control"><input name="mapApiKey" type="password" maxlength="200" autocomplete="off" placeholder="Optional"></span>
+              <small>CARTO key · saved only on this device, never uploaded</small>
+            </label>
           </div>
           <div class="settings-actions">
             <button class="button button-sim" type="submit">Save settings</button>
@@ -251,6 +259,55 @@
             </article>
           </div>
           <p class="compatibility-note">Bluetooth connections to the Wahoo KICKR CORE and Fenix 6X Pro have been confirmed.</p>
+        </section>
+      </div>
+
+      <div class="tab-panel" id="routes-panel" role="tabpanel" aria-labelledby="routes-tab" tabindex="0" hidden>
+        <section class="routes-section" aria-labelledby="routes-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ROUTES &amp; GRADE</p>
+              <h2 id="routes-title">Routes</h2>
+            </div>
+            <span class="connection-hint">Draw, import GPX, or pick a saved route</span>
+          </div>
+
+          <div class="route-map" id="route-map"></div>
+
+          <div class="route-draw-controls">
+            <button class="button button-secondary" id="route-draw-button" type="button" aria-pressed="false" disabled>Draw route</button>
+            <button class="button button-secondary" id="route-undo-button" type="button" disabled>Undo point</button>
+            <button class="button button-secondary" id="route-clear-button" type="button" disabled>Clear drawing</button>
+          </div>
+          <div class="route-save-row">
+            <label class="setting-field route-name-field">
+              <span>Route name</span>
+              <input id="route-name-input" type="text" maxlength="100" placeholder="Morning loop">
+            </label>
+            <button class="button button-sim" id="route-save-button" type="button" disabled>Save drawn route</button>
+          </div>
+
+          <div class="route-import-row">
+            <label class="button button-secondary route-import-label">
+              Import GPX
+              <input id="gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden>
+            </label>
+            <span id="gpx-status" role="status" aria-live="polite"></span>
+          </div>
+          <p class="compatibility-note">Drawn routes are flat. Import a GPX file with elevation for grade simulation. Routes are saved on this device.</p>
+
+          <div class="route-list-wrap" aria-labelledby="saved-routes-title">
+            <h3 id="saved-routes-title">Saved routes</h3>
+            <ul class="route-list" id="route-list"></ul>
+          </div>
+
+          <div class="grade-sim-row">
+            <label class="grade-toggle">
+              <input type="checkbox" id="simulate-grade-checkbox" disabled>
+              <span>Simulate the route's grade on the trainer during a ride</span>
+            </label>
+            <span id="grade-status" role="status" aria-live="polite">Select a route to follow it during a ride.</span>
+          </div>
         </section>
       </div>
 
