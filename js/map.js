@@ -1,40 +1,55 @@
 const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 const TILE_ATTRIBUTION = "&copy; OpenStreetMap contributors &copy; CARTO";
-const LEAFLET_JS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-const LEAFLET_CSS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
 const LEAFLET_TIMEOUT_MS = 10000;
+const LEAFLET_SOURCES = [
+  { js: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", css: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" },
+  { js: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", css: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" },
+  { js: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js", css: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" },
+];
 
 export function showMapUnavailable(container) {
   container.classList.add("route-map-unavailable");
-  container.textContent = "The map could not load (Leaflet is unreachable). GPX import and saved routes still work below. Leave this tab and come back to retry.";
+  container.textContent = "The map could not load. Your connection or a content blocker may be blocking the map library; reload the page to retry. Routes still work: import a GPX or pick a saved route.";
 }
 
-export function loadLeaflet() {
+function loadLeafletFrom({ js, css }) {
+  return new Promise((resolve) => {
+    if (!document.querySelector(`link[href="${css}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = css;
+      document.head.append(link);
+    }
+
+    const script = document.createElement("script");
+    const timer = window.setTimeout(() => resolve(false), LEAFLET_TIMEOUT_MS);
+    script.addEventListener("load", () => {
+      window.clearTimeout(timer);
+      resolve(typeof L !== "undefined");
+    });
+    script.addEventListener("error", () => {
+      window.clearTimeout(timer);
+      resolve(false);
+    });
+    script.src = js;
+    document.head.append(script);
+  });
+}
+
+export async function loadLeaflet() {
   if (typeof L !== "undefined") {
-    return Promise.resolve(true);
+    return true;
   }
   if (!loadLeaflet.pending) {
-    loadLeaflet.pending = new Promise((resolve) => {
-      if (!document.querySelector(`link[href="${LEAFLET_CSS_URL}"]`)) {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = LEAFLET_CSS_URL;
-        document.head.append(link);
+    loadLeaflet.pending = (async () => {
+      for (const source of LEAFLET_SOURCES) {
+        const loaded = await loadLeafletFrom(source);
+        if (loaded) {
+          return true;
+        }
       }
-
-      const script = document.createElement("script");
-      const timer = window.setTimeout(() => resolve(false), LEAFLET_TIMEOUT_MS);
-      script.addEventListener("load", () => {
-        window.clearTimeout(timer);
-        resolve(typeof L !== "undefined");
-      });
-      script.addEventListener("error", () => {
-        window.clearTimeout(timer);
-        resolve(false);
-      });
-      script.src = LEAFLET_JS_URL;
-      document.head.append(script);
-    }).then((loaded) => {
+      return false;
+    })().then((loaded) => {
       loadLeaflet.pending = null;
       return loaded;
     });

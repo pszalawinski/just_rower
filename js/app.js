@@ -461,8 +461,15 @@ function selectRoute(routeId) {
 }
 
 async function ensureMiniMap() {
+  if (!miniMap) {
+    elements.miniMap.classList.add("route-map-unavailable");
+    elements.miniMap.textContent = "Loading map…";
+  }
   const leafletLoaded = await loadLeaflet();
   if (!leafletLoaded) {
+    if (!miniMap) {
+      showMapUnavailable(elements.miniMap);
+    }
     return;
   }
 
@@ -471,6 +478,10 @@ async function ensureMiniMap() {
       preview: true,
       tileApiKey: settings.mapApiKey,
     });
+    if (!miniMap) {
+      showMapUnavailable(elements.miniMap);
+      return;
+    }
   }
   const route = activeRoute();
   if (route) {
@@ -973,7 +984,8 @@ async function saveSettingsFromForm(event) {
     renderRideSummary(rideTracker.getRide());
     renderRouteList();
     updateRouteProgressStatus(rideTracker.getRide());
-    if ((routeMap || miniMap) && previousMapApiKey !== settings.mapApiKey) {
+    const keyChanged = previousMapApiKey !== settings.mapApiKey;
+    if (keyChanged) {
       routeMap?.destroy();
       routeMap = null;
       miniMap?.destroy();
@@ -985,7 +997,9 @@ async function saveSettingsFromForm(event) {
       }
       void ensureMiniMap();
     }
-    elements.settingsStatus.textContent = "Settings saved.";
+    elements.settingsStatus.textContent = keyChanged
+      ? "Settings saved. The map reloads with the new key."
+      : "Settings saved.";
     elements.settingsStatus.dataset.state = "saved";
     clearNotice();
   } catch (error) {
