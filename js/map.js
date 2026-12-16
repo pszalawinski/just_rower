@@ -47,13 +47,23 @@ const DRAWN_LINE_STYLE = { color: "#f1c879", weight: 2, opacity: 0.85, dashArray
 const DRAWN_POINT_STYLE = { color: "#f1c879", radius: 5, weight: 2, fillOpacity: 0.9 };
 const PROGRESS_STYLE = { color: "#ffffff", radius: 7, weight: 3, fillColor: "#c5f36b", fillOpacity: 1 };
 
-export function createRouteMap(container, { onDrawnPointsChange = () => {}, tileApiKey = "" } = {}) {
+export function createRouteMap(container, { onDrawnPointsChange = () => {}, tileApiKey = "", preview = false } = {}) {
   if (typeof L === "undefined") {
     showMapUnavailable(container);
     return null;
   }
 
-  const map = L.map(container).setView([30, 5], 2);
+  const map = preview
+    ? L.map(container, {
+      zoomControl: false,
+      dragging: false,
+      touchZoom: false,
+      doubleClickZoom: false,
+      scrollWheelZoom: false,
+      boxZoom: false,
+      keyboard: false,
+    }).setView([30, 5], 2)
+    : L.map(container).setView([30, 5], 2);
   container.classList.remove("route-map-unavailable");
   window.requestAnimationFrame(() => map.invalidateSize());
   const tileUrl = tileApiKey
@@ -85,7 +95,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
   }
 
   map.on("click", (event) => {
-    if (!drawing) {
+    if (!drawing || preview) {
       return;
     }
     drawnPoints.push({ lat: event.latlng.lat, lng: event.latlng.lng, elevationMeters: 0 });

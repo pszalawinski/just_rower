@@ -2,14 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#101412">
     <title>just_rower | Indoor ride</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c5f36b'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='%2317200f'%3Ejr%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/style.css">
-    <script type="module" src="js/app.js?v=7"></script>
+    <script type="module" src="js/app.js?v=8"></script>
   </head>
-  <body>
+  <body data-panel="ride">
     <main class="app-shell">
       <header class="topbar">
         <a class="brand" href="./" aria-label="just_rower home">
@@ -21,8 +21,8 @@
 
       <nav class="app-tabs" role="tablist" aria-label="App sections">
         <button class="app-tab" id="ride-tab" type="button" role="tab" aria-selected="true" aria-controls="ride-panel" tabindex="0">Ride</button>
-        <button class="app-tab" id="sensors-tab" type="button" role="tab" aria-selected="false" aria-controls="sensors-panel" tabindex="-1">Sensors</button>
         <button class="app-tab" id="routes-tab" type="button" role="tab" aria-selected="false" aria-controls="routes-panel" tabindex="-1">Routes</button>
+        <button class="app-tab" id="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1">Settings</button>
       </nav>
 
       <div class="tab-panel" id="ride-panel" role="tabpanel" aria-labelledby="ride-tab" tabindex="0">
@@ -30,7 +30,6 @@
           <div>
             <p class="eyebrow">YOUR RIDE, YOUR PACE</p>
             <h1 id="page-title">Ride dashboard</h1>
-            <p class="intro-copy">Start a ride, or connect your devices from the Sensors tab.</p>
           </div>
           <div class="ride-indicator" aria-live="polite">
             <span class="indicator-dot" aria-hidden="true"></span>
@@ -38,31 +37,18 @@
           </div>
         </section>
 
-        <section class="ride-controls-section" aria-labelledby="ride-controls-title">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">TRACK A SESSION</p>
-              <h2 id="ride-controls-title">Ride controls</h2>
-            </div>
-            <div class="ride-save-state" id="ride-save-state" role="status" aria-live="polite">Ready to record</div>
-          </div>
-          <div class="ride-buttons">
-            <button class="button button-sim" id="ride-start-button" type="button" disabled>Start ride</button>
-            <button class="button button-secondary" id="ride-pause-button" type="button" disabled>Pause</button>
-            <button class="button button-secondary" id="ride-resume-button" type="button" disabled>Resume</button>
-            <button class="button button-danger" id="ride-stop-button" type="button" disabled>Finish ride</button>
-          </div>
-          <div class="recovery-panel" id="recovery-panel" hidden>
-            <div>
-              <strong>Unfinished ride found</strong>
-              <p id="recovery-description">Resume your autosaved ride or discard it.</p>
-            </div>
-            <div class="ride-buttons">
-              <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
-              <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
-            </div>
-          </div>
-        </section>
+        <div class="sensor-chips" aria-label="Sensor connections">
+          <button class="sensor-chip" type="button" data-sensor-toggle="trainer" data-state="disconnected">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <span class="chip-name">Trainer</span>
+            <span class="chip-status">Not connected</span>
+          </button>
+          <button class="sensor-chip" type="button" data-sensor-toggle="heartRate" data-state="disconnected">
+            <span class="chip-dot heart" aria-hidden="true"></span>
+            <span class="chip-name">Heart rate</span>
+            <span class="chip-status">Not connected</span>
+          </button>
+        </div>
 
         <section class="metrics-section" aria-labelledby="metrics-title">
         <div class="section-heading metrics-heading">
@@ -110,6 +96,18 @@
         </div>
         </section>
 
+        <section class="route-card-section" id="route-card-section" aria-labelledby="route-card-title" hidden>
+          <div class="route-card-heading">
+            <div>
+              <p class="eyebrow">ON THE ROUTE</p>
+              <h2 id="route-card-title">Route progress</h2>
+            </div>
+            <button class="button button-secondary" id="open-routes-button" type="button">Open routes</button>
+          </div>
+          <div class="mini-map" id="mini-map"></div>
+          <p class="route-card-progress" id="route-card-progress" role="status" aria-live="polite"></p>
+        </section>
+
         <section class="resistance-section" aria-labelledby="resistance-title">
           <div class="section-heading">
             <div>
@@ -131,30 +129,6 @@
             <button class="button button-sim" id="target-power-apply-button" type="button" disabled>Set target</button>
             <span id="erg-status" role="status" aria-live="polite">Connect a compatible trainer to control resistance.</span>
           </div>
-        </section>
-
-        <section class="ride-details-section" aria-labelledby="ride-details-title">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">OPTIONAL</p>
-              <h2 id="ride-details-title">Ride title &amp; notes</h2>
-            </div>
-            <span class="connection-hint">Editable before or after a ride</span>
-          </div>
-          <form id="ride-details-form">
-            <label class="setting-field">
-              <span>Title</span>
-              <input id="ride-title" name="title" type="text" maxlength="100" placeholder="Evening spin">
-            </label>
-            <label class="setting-field">
-              <span>Notes</span>
-              <textarea id="ride-notes" name="notes" rows="3" maxlength="2000" placeholder="Optional notes about this ride"></textarea>
-            </label>
-            <div class="settings-actions">
-              <button class="button button-secondary" type="submit">Save ride details</button>
-              <span id="ride-details-status" role="status" aria-live="polite"></span>
-            </div>
-          </form>
         </section>
 
         <section class="ride-summary-section" id="ride-summary-section" aria-labelledby="ride-summary-title" hidden>
@@ -181,84 +155,16 @@
         </div>
         </section>
 
-        <section class="settings-section" aria-labelledby="settings-title">
-        <div class="section-heading">
+        <div class="recovery-panel" id="recovery-panel" hidden>
           <div>
-            <p class="eyebrow">PERSONALIZE</p>
-            <h2 id="settings-title">Settings &amp; zones</h2>
+            <strong>Unfinished ride found</strong>
+            <p id="recovery-description">Resume your autosaved ride or discard it.</p>
           </div>
-          <span class="connection-hint">Saved on this device</span>
+          <div class="ride-buttons">
+            <button class="button button-sim" id="recovery-resume-button" type="button">Recover ride</button>
+            <button class="button button-secondary" id="recovery-discard-button" type="button">Discard</button>
+          </div>
         </div>
-        <form id="settings-form">
-          <div class="settings-grid">
-            <label class="setting-field">
-              <span>FTP</span>
-              <span class="field-control"><input name="ftp" type="number" min="50" max="1000" step="1" required><span>W</span></span>
-              <small>Functional threshold power</small>
-            </label>
-            <label class="setting-field">
-              <span>Maximum heart rate</span>
-              <span class="field-control"><input name="maxHeartRate" type="number" min="80" max="240" step="1" required><span>bpm</span></span>
-              <small>Your measured or tested maximum</small>
-            </label>
-            <label class="setting-field">
-              <span>Resting heart rate</span>
-              <span class="field-control"><input name="restingHeartRate" type="number" min="30" max="120" step="1" required><span>bpm</span></span>
-              <small>Measure after waking, at rest</small>
-            </label>
-            <label class="setting-field">
-              <span>Distance units</span>
-              <select name="units">
-                <option value="km">Kilometers</option>
-                <option value="mi">Miles</option>
-              </select>
-              <small>Applies to speed and distance</small>
-            </label>
-            <label class="setting-field">
-              <span>Map API key</span>
-              <span class="field-control"><input name="mapApiKey" type="password" maxlength="200" autocomplete="off" placeholder="Optional"></span>
-              <small>CARTO key · saved only on this device, never uploaded</small>
-            </label>
-          </div>
-          <div class="settings-actions">
-            <button class="button button-sim" type="submit">Save settings</button>
-            <span id="settings-status" role="status" aria-live="polite"></span>
-          </div>
-        </form>
-        </section>
-      </div>
-
-      <div class="tab-panel" id="sensors-panel" role="tabpanel" aria-labelledby="sensors-tab" tabindex="0" hidden>
-        <section class="connection-panel" aria-labelledby="connections-title">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">GET CONNECTED</p>
-              <h2 id="connections-title">Sensors</h2>
-            </div>
-            <span class="connection-hint">Bluetooth access is requested when you connect</span>
-          </div>
-          <div class="sensor-list">
-            <article class="sensor-card">
-              <div class="sensor-icon trainer-icon" aria-hidden="true">⌁</div>
-              <div class="sensor-info">
-                <h3>Bike trainer</h3>
-                <p>Wahoo KICKR CORE · FTMS</p>
-              </div>
-              <span class="sensor-status" id="trainer-status" data-state="disconnected">Not connected</span>
-              <button class="button button-secondary" id="trainer-button" type="button">Connect trainer</button>
-            </article>
-            <article class="sensor-card">
-              <div class="sensor-icon heart-icon" aria-hidden="true">♡</div>
-              <div class="sensor-info">
-                <h3>Heart rate</h3>
-                <p>Fenix 6X Pro or another BLE sensor</p>
-              </div>
-              <span class="sensor-status" id="heart-status" data-state="disconnected">Not connected</span>
-              <button class="button button-secondary" id="heart-button" type="button">Connect HR</button>
-            </article>
-          </div>
-          <p class="compatibility-note">Bluetooth connections to the Wahoo KICKR CORE and Fenix 6X Pro have been confirmed.</p>
-        </section>
       </div>
 
       <div class="tab-panel" id="routes-panel" role="tabpanel" aria-labelledby="routes-tab" tabindex="0" hidden>
@@ -308,6 +214,119 @@
             <span id="grade-status" role="status" aria-live="polite">Select a route to follow it during a ride.</span>
           </div>
         </section>
+      </div>
+
+      <div class="tab-panel" id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" tabindex="0" hidden>
+        <section class="connection-panel" aria-labelledby="connections-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">GET CONNECTED</p>
+              <h2 id="connections-title">Sensors</h2>
+            </div>
+            <span class="connection-hint">Bluetooth access is requested when you connect</span>
+          </div>
+          <div class="sensor-list">
+            <article class="sensor-card">
+              <div class="sensor-icon trainer-icon" aria-hidden="true">⌁</div>
+              <div class="sensor-info">
+                <h3>Bike trainer</h3>
+                <p>Wahoo KICKR CORE · FTMS</p>
+              </div>
+              <span class="sensor-status" id="trainer-status" data-state="disconnected">Not connected</span>
+              <button class="button button-secondary" type="button" data-sensor-toggle="trainer">Connect trainer</button>
+            </article>
+            <article class="sensor-card">
+              <div class="sensor-icon heart-icon" aria-hidden="true">♡</div>
+              <div class="sensor-info">
+                <h3>Heart rate</h3>
+                <p>Fenix 6X Pro or another BLE sensor</p>
+              </div>
+              <span class="sensor-status" id="heart-status" data-state="disconnected">Not connected</span>
+              <button class="button button-secondary" type="button" data-sensor-toggle="heartRate">Connect HR</button>
+            </article>
+          </div>
+          <p class="compatibility-note">Bluetooth connections to the Wahoo KICKR CORE and Fenix 6X Pro have been confirmed.</p>
+        </section>
+
+        <section class="ride-details-section" aria-labelledby="ride-details-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">OPTIONAL</p>
+              <h2 id="ride-details-title">Ride title &amp; notes</h2>
+            </div>
+            <span class="connection-hint">Editable before or after a ride</span>
+          </div>
+          <form id="ride-details-form">
+            <label class="setting-field">
+              <span>Title</span>
+              <input id="ride-title" name="title" type="text" maxlength="100" placeholder="Evening spin">
+            </label>
+            <label class="setting-field">
+              <span>Notes</span>
+              <textarea id="ride-notes" name="notes" rows="3" maxlength="2000" placeholder="Optional notes about this ride"></textarea>
+            </label>
+            <div class="settings-actions">
+              <button class="button button-secondary" type="submit">Save ride details</button>
+              <span id="ride-details-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
+
+        <section class="settings-section" aria-labelledby="settings-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PERSONALIZE</p>
+            <h2 id="settings-title">Settings &amp; zones</h2>
+          </div>
+          <span class="connection-hint">Saved on this device</span>
+        </div>
+        <form id="settings-form">
+          <div class="settings-grid">
+            <label class="setting-field">
+              <span>FTP</span>
+              <span class="field-control"><input name="ftp" type="number" min="50" max="1000" step="1" required><span>W</span></span>
+              <small>Functional threshold power</small>
+            </label>
+            <label class="setting-field">
+              <span>Maximum heart rate</span>
+              <span class="field-control"><input name="maxHeartRate" type="number" min="80" max="240" step="1" required><span>bpm</span></span>
+              <small>Your measured or tested maximum</small>
+            </label>
+            <label class="setting-field">
+              <span>Resting heart rate</span>
+              <span class="field-control"><input name="restingHeartRate" type="number" min="30" max="120" step="1" required><span>bpm</span></span>
+              <small>Measure after waking, at rest</small>
+            </label>
+            <label class="setting-field">
+              <span>Distance units</span>
+              <select name="units">
+                <option value="km">Kilometers</option>
+                <option value="mi">Miles</option>
+              </select>
+              <small>Applies to speed and distance</small>
+            </label>
+            <label class="setting-field">
+              <span>Map API key</span>
+              <span class="field-control"><input name="mapApiKey" type="password" maxlength="200" autocomplete="off" placeholder="Optional"></span>
+              <small>CARTO key · saved only on this device, never uploaded</small>
+            </label>
+          </div>
+          <div class="settings-actions">
+            <button class="button button-sim" type="submit">Save settings</button>
+            <span id="settings-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+        </section>
+      </div>
+
+      <div class="ride-sticky-bar" aria-label="Ride controls">
+        <span class="ride-save-state" id="ride-save-state" role="status" aria-live="polite">Ready to record</span>
+        <div class="ride-sticky-buttons">
+          <button class="button button-sim ride-start" id="ride-start-button" type="button" disabled>Start ride</button>
+          <button class="button button-secondary" id="ride-pause-button" type="button" disabled hidden>Pause</button>
+          <button class="button button-secondary" id="ride-resume-button" type="button" disabled hidden>Resume</button>
+          <button class="button button-danger" id="ride-stop-button" type="button" disabled hidden>Finish ride</button>
+        </div>
       </div>
 
       <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>

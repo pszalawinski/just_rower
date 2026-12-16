@@ -15,15 +15,14 @@ import { getHeartRateZone, getPowerZone } from "./zones.js";
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
   rideTab: document.querySelector("#ride-tab"),
-  sensorsTab: document.querySelector("#sensors-tab"),
   routesTab: document.querySelector("#routes-tab"),
+  settingsTab: document.querySelector("#settings-tab"),
   ridePanel: document.querySelector("#ride-panel"),
-  sensorsPanel: document.querySelector("#sensors-panel"),
   routesPanel: document.querySelector("#routes-panel"),
-  trainerButton: document.querySelector("#trainer-button"),
-  heartButton: document.querySelector("#heart-button"),
-  simulatorButton: document.querySelector("#simulator-button"),
-  targetPowerInput: document.querySelector("#target-power-input"),
+  settingsPanel: document.querySelector("#settings-panel"),
+  trainerStatus: document.querySelector("#trainer-status"),
+  heartStatus: document.querySelector("#heart-status"),
+  simulatorButton: document.querySelector("#simulator-button"),  targetPowerInput: document.querySelector("#target-power-input"),
   targetPowerDownButton: document.querySelector("#target-power-down-button"),
   targetPowerUpButton: document.querySelector("#target-power-up-button"),
   targetPowerApplyButton: document.querySelector("#target-power-apply-button"),
@@ -71,6 +70,10 @@ const elements = {
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
   routeMap: document.querySelector("#route-map"),
+  miniMap: document.querySelector("#mini-map"),
+  routeCardSection: document.querySelector("#route-card-section"),
+  routeCardProgress: document.querySelector("#route-card-progress"),
+  openRoutesButton: document.querySelector("#open-routes-button"),
   routeDrawButton: document.querySelector("#route-draw-button"),
   routeUndoButton: document.querySelector("#route-undo-button"),
   routeClearButton: document.querySelector("#route-clear-button"),
@@ -109,9 +112,11 @@ let gradeErrorShown = false;
 
 const appTabs = [
   { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
-  { tab: document.querySelector("#sensors-tab"), panel: document.querySelector("#sensors-panel") },
   { tab: document.querySelector("#routes-tab"), panel: document.querySelector("#routes-panel") },
+  { tab: document.querySelector("#settings-tab"), panel: document.querySelector("#settings-panel") },
 ];
+
+let miniMap = null;
 
 function activeRoute() {
   return routes.find((route) => route.id === activeRouteId) ?? null;
@@ -162,9 +167,10 @@ function activateTab(selectedTab, focus = false) {
     tab.tabIndex = isSelected ? 0 : -1;
     panel.hidden = !isSelected;
   }
-  if (selectedTab === appTabs[2].tab) {
+  if (selectedTab === elements.routesTab) {
     void ensureRouteMap();
   }
+  document.body.dataset.panel = selectedTab.id.replace("-tab", "");
   if (focus) {
     selectedTab.focus();
   }
@@ -191,7 +197,6 @@ function handleTabKeydown(event) {
 
 function setSensorStatus(sensor, state) {
   const statusElement = sensor === "trainer" ? elements.trainerStatus : elements.heartStatus;
-  const button = sensor === "trainer" ? elements.trainerButton : elements.heartButton;
   const labels = {
     disconnected: "Not connected",
     connecting: "Connecting…",
@@ -202,7 +207,28 @@ function setSensorStatus(sensor, state) {
 
   statusElement.textContent = labels[state] ?? "Not connected";
   statusElement.dataset.state = state;
-  button.textContent = state === "connected" || state === "reconnecting" ? "Disconnect" : sensor === "trainer" ? "Connect trainer" : "Connect HR";
+
+  const chip = document.querySelector(`.sensor-chip[data-sensor-toggle="${sensor}"]`);
+  if (chip) {
+    chip.dataset.state = state;
+    chip.querySelector(".chip-status").textContent = labels[state] ?? "Not connected";
+  }
+
+  const actionLabel = state === "connected" || state === "reconnecting"
+    ? "Disconnect"
+    : sensor === "trainer" ? "Connect trainer" : "Connect HR";
+  document.querySelectorAll(`[data-sensor-toggle="${sensor}"]`).forEach((button) => {
+    if (!button.classList.contains("sensor-chip")) {
+      button.textContent = actionLabel;
+    }
+  });
+}
+
+function setAllSensorButtonsDisabled(disabled) {
+  document.querySelectorAll("[data-sensor-toggle]").forEach((button) => {
+    button.disabled = disabled;
+  });
+  elements.simulatorButton.disabled = disabled;
 }
 
 function renderMetrics(metrics) {
@@ -423,11 +449,33 @@ function selectRoute(routeId) {
   activeRouteId = routeId;
   lastSentGrade = null;
   const route = activeRoute();
+  elements.routeCardSection.hidden = !route;
   if (routeMap) {
     routeMap.displayRoute(route);
   }
+  if (route && miniMap) {
+    miniMap.displayRoute(route);
+    miniMap.refresh();
+  }
   renderRouteList();
   updateRouteProgressStatus(rideTracker.getRide());
+}
+
+async function ensureMiniMap() {
+  if (miniMap) {
+    return;
+  }
+  const leafletLoaded = await loadLeaflet();
+  if (!leafletLoaded || miniMap) {
+    return;
+  }
+
+  miniMap = createRouteMap(elements.miniMap, { preview: true });
+  const route = activeRoute();
+  if (route && !elements.routeCardSection.hidden) {
+    miniMap.displayRoute(route);
+    miniMap.refresh();
+  }
 }
 
 async function removeRoute(route) {
@@ -446,6 +494,8 @@ async function removeRoute(route) {
     if (routeMap) {
       routeMap.displayRoute(activeRoute());
     }
+    elements.routeCardSection.hidden = !activeRoute();
+    miniMap?.displayRoute(activeRoute());
     elements.gpxStatus.textContent = "Route deleted.";
     updateRouteProgressStatus(rideTracker.getRide());
   } catch (error) {
@@ -482,18 +532,19 @@ function resetGradeSimulation() {
 
 function updateRouteProgressStatus(ride) {
   const route = activeRoute();
-  if (!route) {
-    elements.gradeStatus.textContent = "Select a route to follow it during a ride.";
-    return;
-  }
+  const progressText = !route
+    ? "Select a route to follow it during a ride."
+    : !ride || !["in_progress", "paused"].includes(ride.status)
+      ? `${route.name || "Untitled route"} · ${formatRouteDistance(route.distanceMeters)} ready to ride.`
+      : (() => {
+        const state = routeStateAtDistance(route, ride.distanceMeters);
+        return `Route progress ${formatRouteDistance(ride.distanceMeters)} / ${formatRouteDistance(route.distanceMeters)} · ${state.gradePercent.toFixed(1)}% grade`;
+      })();
 
-  if (!ride || !["in_progress", "paused"].includes(ride.status)) {
-    elements.gradeStatus.textContent = `${route.name || "Untitled route"} · ${formatRouteDistance(route.distanceMeters)} ready to ride.`;
-    return;
-  }
-
-  const state = routeStateAtDistance(route, ride.distanceMeters);
-  elements.gradeStatus.textContent = `Route progress ${formatRouteDistance(ride.distanceMeters)} / ${formatRouteDistance(route.distanceMeters)} · ${state.gradePercent.toFixed(1)}% grade`;
+  elements.gradeStatus.textContent = progressText;
+  elements.routeCardProgress.textContent = route
+    ? progressText
+    : elements.routeCardProgress.textContent;
 }
 
 async function maybeUpdateGrade(ride) {
@@ -608,6 +659,10 @@ function updateRideControls(ride) {
   elements.ridePauseButton.disabled = status !== "in_progress";
   elements.rideResumeButton.disabled = status !== "paused";
   elements.rideStopButton.disabled = status !== "in_progress" && status !== "paused";
+  elements.rideStartButton.hidden = status === "in_progress" || status === "paused";
+  elements.ridePauseButton.hidden = status !== "in_progress";
+  elements.rideResumeButton.hidden = status !== "paused";
+  elements.rideStopButton.hidden = status !== "in_progress" && status !== "paused";
 
   if (hasPendingRide) {
     elements.rideSaveState.textContent = "Unfinished ride needs your attention";
@@ -674,6 +729,7 @@ function handleRideUpdate(ride, { reason, persist }) {
   if (route) {
     const followRide = ["in_progress", "paused"].includes(ride.status);
     routeMap?.setProgress(route, followRide ? ride.distanceMeters : null);
+    miniMap?.setProgress(route, followRide ? ride.distanceMeters : null);
   }
   void maybeUpdateGrade(ride);
   updateRouteProgressStatus(ride);
@@ -798,6 +854,7 @@ function finishRide() {
   const route = activeRoute();
   if (route) {
     routeMap?.setProgress(route, null);
+    miniMap?.setProgress(route, null);
   }
 }
 
@@ -918,14 +975,17 @@ async function saveSettingsFromForm(event) {
     renderRideSummary(rideTracker.getRide());
     renderRouteList();
     updateRouteProgressStatus(rideTracker.getRide());
-    if (routeMap && previousMapApiKey !== settings.mapApiKey) {
-      routeMap.destroy();
+    if ((routeMap || miniMap) && previousMapApiKey !== settings.mapApiKey) {
+      routeMap?.destroy();
       routeMap = null;
+      miniMap?.destroy();
+      miniMap = null;
       if (!elements.routesPanel.hidden) {
-        ensureRouteMap();
+        void ensureRouteMap();
       } else {
         updateDrawControls();
       }
+      void ensureMiniMap();
     }
     elements.settingsStatus.textContent = "Settings saved.";
     elements.settingsStatus.dataset.state = "saved";
@@ -964,9 +1024,7 @@ async function toggleSensor(sensor) {
     resetMetrics();
   }
   pendingSensorRequest = true;
-  elements.trainerButton.disabled = true;
-  elements.heartButton.disabled = true;
-  elements.simulatorButton.disabled = true;
+  setAllSensorButtonsDisabled(true);
   setSensorStatus(sensor, "connecting");
   setRideState(sensor === "trainer" ? "Connecting to trainer" : "Connecting to heart-rate monitor", false);
   clearNotice();
@@ -1027,9 +1085,7 @@ async function toggleSensor(sensor) {
     }
   } finally {
     pendingSensorRequest = false;
-    elements.trainerButton.disabled = false;
-    elements.heartButton.disabled = false;
-    elements.simulatorButton.disabled = false;
+    setAllSensorButtonsDisabled(false);
   }
 }
 
@@ -1073,11 +1129,13 @@ function toggleSimulator() {
 }
 
 elements.rideTab.addEventListener("click", () => activateTab(elements.rideTab));
-elements.sensorsTab.addEventListener("click", () => activateTab(elements.sensorsTab));
 elements.routesTab.addEventListener("click", () => activateTab(elements.routesTab));
+elements.settingsTab.addEventListener("click", () => activateTab(elements.settingsTab));
 elements.appTabs.addEventListener("keydown", handleTabKeydown);
-elements.trainerButton.addEventListener("click", () => void toggleSensor("trainer"));
-elements.heartButton.addEventListener("click", () => void toggleSensor("heartRate"));
+document.querySelectorAll("[data-sensor-toggle]").forEach((button) => {
+  button.addEventListener("click", () => void toggleSensor(button.dataset.sensorToggle));
+});
+elements.openRoutesButton.addEventListener("click", () => activateTab(elements.routesTab));
 elements.simulatorButton.addEventListener("click", toggleSimulator);
 elements.targetPowerDownButton.addEventListener("click", () => void adjustTargetPower(-5));
 elements.targetPowerUpButton.addEventListener("click", () => void adjustTargetPower(5));
@@ -1136,3 +1194,4 @@ async function initializeRoutes() {
 }
 
 void initializeRoutes();
+void ensureMiniMap();
