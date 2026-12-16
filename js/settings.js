@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   maxHeartRate: 190,
   restingHeartRate: 60,
   units: "km",
+  mapApiKey: "",
 });
 
 export async function loadSettings() {
@@ -23,7 +24,7 @@ export async function saveSettings(settings) {
 }
 
 export function validateSettings(settings) {
-  const { ftp, maxHeartRate, restingHeartRate, units } = settings;
+  const { ftp, maxHeartRate, restingHeartRate, units, mapApiKey } = settings;
   if (!Number.isInteger(ftp) || ftp < 50 || ftp > 1000) {
     return "FTP must be a whole number from 50 to 1000 watts.";
   }
@@ -38,6 +39,9 @@ export function validateSettings(settings) {
   }
   if (units !== "km" && units !== "mi") {
     return "Choose kilometers or miles for distance units.";
+  }
+  if (typeof mapApiKey !== "string" || mapApiKey.length > 200) {
+    return "The map API key must be 200 characters or fewer.";
   }
   return null;
 }

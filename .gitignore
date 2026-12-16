@@ -1,5 +1,6 @@
 .DS_Store
 indoor-ride-plan.md
+just_rower.md
 *.tcx
 *.gpx
 *-backup.json

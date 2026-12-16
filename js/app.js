@@ -2,19 +2,24 @@ import { startAutosave } from "./autosave.js";
 import { renderRideCharts } from "./charts.js";
 import { downloadTcx } from "./export.js";
 import { connectTrainer } from "./ftms.js";
+import { parseGpx } from "./gpx.js";
+import { buildRoute, routeStateAtDistance } from "./grade.js";
 import { connectHeartRateMonitor } from "./heartrate.js";
+import { createRouteMap } from "./map.js";
 import { createRideTracker, summarizeRide } from "./ride.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js";
 import { startSimulator } from "./simulator.js";
-import { deleteRide, getSetting, loadRides, saveRide, saveSetting } from "./storage.js";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js";
 import { getHeartRateZone, getPowerZone } from "./zones.js";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
   rideTab: document.querySelector("#ride-tab"),
   sensorsTab: document.querySelector("#sensors-tab"),
+  routesTab: document.querySelector("#routes-tab"),
   ridePanel: document.querySelector("#ride-panel"),
   sensorsPanel: document.querySelector("#sensors-panel"),
+  routesPanel: document.querySelector("#routes-panel"),
   trainerButton: document.querySelector("#trainer-button"),
   heartButton: document.querySelector("#heart-button"),
   simulatorButton: document.querySelector("#simulator-button"),
@@ -65,6 +70,17 @@ const elements = {
   distance: document.querySelector("#distance-value"),
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
+  routeMap: document.querySelector("#route-map"),
+  routeDrawButton: document.querySelector("#route-draw-button"),
+  routeUndoButton: document.querySelector("#route-undo-button"),
+  routeClearButton: document.querySelector("#route-clear-button"),
+  routeNameInput: document.querySelector("#route-name-input"),
+  routeSaveButton: document.querySelector("#route-save-button"),
+  gpxInput: document.querySelector("#gpx-input"),
+  gpxStatus: document.querySelector("#gpx-status"),
+  routeList: document.querySelector("#route-list"),
+  simulateGradeCheckbox: document.querySelector("#simulate-grade-checkbox"),
+  gradeStatus: document.querySelector("#grade-status"),
 };
 
 const connections = {
@@ -82,9 +98,37 @@ let trainerControlSupported = false;
 let targetCommandPending = false;
 let wakeLockSentinel = null;
 let wakeLockNoticeShown = false;
+let routes = [];
+let activeRouteId = null;
+let routeMap = null;
+let routeMapUnavailable = false;
+let simulationSupported = false;
+let gradeCommandPending = false;
+let lastSentGrade = null;
+let gradeErrorShown = false;
+
+const appTabs = [
+  { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
+  { tab: document.querySelector("#sensors-tab"), panel: document.querySelector("#sensors-panel") },
+  { tab: document.querySelector("#routes-tab"), panel: document.querySelector("#routes-panel") },
+];
+
+function activeRoute() {
+  return routes.find((route) => route.id === activeRouteId) ?? null;
+}
 
 const rideTracker = createRideTracker({
-  getMetrics: () => latestMetrics,
+  getMetrics: () => {
+    const ride = rideTracker.getRide();
+    const route = activeRoute();
+    if (ride && ride.status === "in_progress" && route) {
+      return {
+        ...latestMetrics,
+        elevationMeters: routeStateAtDistance(route, ride.distanceMeters).elevationMeters,
+      };
+    }
+    return latestMetrics;
+  },
   onUpdate: handleRideUpdate,
 });
 
@@ -112,33 +156,37 @@ function clearNotice() {
 }
 
 function activateTab(selectedTab, focus = false) {
-  const isRideSelected = selectedTab === elements.rideTab;
-  elements.rideTab.setAttribute("aria-selected", String(isRideSelected));
-  elements.rideTab.tabIndex = isRideSelected ? 0 : -1;
-  elements.sensorsTab.setAttribute("aria-selected", String(!isRideSelected));
-  elements.sensorsTab.tabIndex = isRideSelected ? -1 : 0;
-  elements.ridePanel.hidden = !isRideSelected;
-  elements.sensorsPanel.hidden = isRideSelected;
+  for (const { tab, panel } of appTabs) {
+    const isSelected = tab === selectedTab;
+    tab.setAttribute("aria-selected", String(isSelected));
+    tab.tabIndex = isSelected ? 0 : -1;
+    panel.hidden = !isSelected;
+  }
+  if (selectedTab === appTabs[2].tab) {
+    ensureRouteMap();
+  }
   if (focus) {
     selectedTab.focus();
   }
 }
 
 function handleTabKeydown(event) {
-  const tabs = [elements.rideTab, elements.sensorsTab];
-  const currentIndex = tabs.indexOf(event.target);
+  const currentIndex = appTabs.findIndex(({ tab }) => tab === event.target);
+  if (currentIndex === -1) {
+    return;
+  }
   let nextIndex;
   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-    nextIndex = (currentIndex + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    nextIndex = (currentIndex + (event.key === "ArrowRight" ? 1 : appTabs.length - 1)) % appTabs.length;
   } else if (event.key === "Home") {
     nextIndex = 0;
   } else if (event.key === "End") {
-    nextIndex = tabs.length - 1;
+    nextIndex = appTabs.length - 1;
   } else {
     return;
   }
   event.preventDefault();
-  activateTab(tabs[nextIndex], true);
+  activateTab(appTabs[nextIndex].tab, true);
 }
 
 function setSensorStatus(sensor, state) {
@@ -203,6 +251,273 @@ function formatDuration(totalSeconds) {
   return hours > 0 ? clock.join(":") : clock.slice(1).join(":");
 }
 
+function formatRouteDistance(meters) {
+  const distance = meters / 1000;
+  const displayDistance = settings.units === "mi" ? distance / 1.609344 : distance;
+  return `${displayDistance.toFixed(2)} ${settings.units}`;
+}
+
+function ensureRouteMap() {
+  if (routeMap) {
+    routeMap.refresh();
+    return;
+  }
+  if (routeMapUnavailable) {
+    return;
+  }
+
+  routeMap = createRouteMap(elements.routeMap, {
+    onPointsChange: updateDrawControls,
+    tileApiKey: settings.mapApiKey,
+  });
+  if (!routeMap) {
+    routeMapUnavailable = true;
+    updateDrawControls();
+    return;
+  }
+  updateDrawControls();
+  const route = activeRoute();
+  if (route) {
+    routeMap.displayRoute(route);
+  }
+}
+
+function updateDrawControls(drawnCount = null) {
+  const hasMap = Boolean(routeMap);
+  const drawing = hasMap && routeMap.isDrawing();
+  const count = drawnCount ?? (hasMap ? routeMap.getDrawnPoints().length : 0);
+  elements.routeDrawButton.disabled = !hasMap;
+  elements.routeDrawButton.setAttribute("aria-pressed", String(drawing));
+  elements.routeDrawButton.textContent = drawing ? "Finish drawing" : "Draw route";
+  elements.routeUndoButton.disabled = !drawing || count === 0;
+  elements.routeClearButton.disabled = count === 0;
+  elements.routeSaveButton.disabled = count < 2;
+}
+
+function toggleRouteDrawing() {
+  if (!routeMap) {
+    return;
+  }
+  if (routeMap.isDrawing()) {
+    routeMap.endDraw();
+  } else {
+    routeMap.beginDraw();
+  }
+  updateDrawControls();
+}
+
+function saveDrawnRoute() {
+  if (!routeMap) {
+    return;
+  }
+  const points = routeMap.getDrawnPoints();
+  if (points.length < 2) {
+    showNotice("Add at least two points before saving a route.", "error");
+    return;
+  }
+
+  try {
+    const name = elements.routeNameInput.value.trim() || `Route ${new Date().toLocaleDateString()}`;
+    const route = buildRoute({ name, points });
+    routeMap.endDraw();
+    routeMap.clearDrawn();
+    void persistNewRoute(route, "Drawn route saved.");
+  } catch (error) {
+    showNotice(`Could not save route: ${error.message}`, "error");
+  }
+}
+
+async function persistNewRoute(route, message) {
+  try {
+    await saveRoute(route);
+    routes = await loadRoutes();
+    elements.routeNameInput.value = "";
+    elements.gpxStatus.textContent = message;
+    renderRouteList();
+    selectRoute(route.id);
+  } catch (error) {
+    showNotice(`Could not save route: ${error.message}`, "error");
+  }
+}
+
+function importGpxFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) {
+    return;
+  }
+
+  elements.gpxStatus.textContent = `Reading ${file.name}…`;
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    try {
+      const { name, points } = parseGpx(String(reader.result));
+      const fallbackName = file.name.replace(/\.gpx$/i, "");
+      const route = buildRoute({ name: name || fallbackName, points });
+      void persistNewRoute(route, `Imported "${route.name}".`);
+    } catch (error) {
+      elements.gpxStatus.textContent = `Could not import ${file.name}: ${error.message}`;
+    }
+  });
+  reader.addEventListener("error", () => {
+    elements.gpxStatus.textContent = `Could not read ${file.name}.`;
+  });
+  reader.readAsText(file);
+}
+
+function renderRouteList() {
+  elements.routeList.textContent = "";
+  if (routes.length === 0) {
+    const item = document.createElement("li");
+    item.className = "compatibility-note";
+    item.textContent = "No saved routes yet. Draw one on the map or import a GPX file.";
+    elements.routeList.append(item);
+  }
+
+  for (const route of routes) {
+    const item = document.createElement("li");
+    item.className = "route-card";
+    item.dataset.active = String(route.id === activeRouteId);
+
+    const info = document.createElement("div");
+    info.className = "route-info";
+    const name = document.createElement("strong");
+    name.textContent = route.name || "Untitled route";
+    const meta = document.createElement("p");
+    meta.textContent = `${formatRouteDistance(route.distanceMeters)} · ${Math.round(route.elevationGainMeters)} m ascent`;
+    info.append(name, meta);
+
+    const actions = document.createElement("div");
+    actions.className = "route-actions";
+    const useButton = document.createElement("button");
+    useButton.type = "button";
+    useButton.className = route.id === activeRouteId ? "button button-sim" : "button button-secondary";
+    useButton.textContent = route.id === activeRouteId ? "In use" : "Use route";
+    useButton.addEventListener("click", () => selectRoute(route.id === activeRouteId ? null : route.id));
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "button button-danger";
+    deleteButton.textContent = "Delete";
+    deleteButton.addEventListener("click", () => void removeRoute(route));
+    actions.append(useButton, deleteButton);
+
+    item.append(info, actions);
+    elements.routeList.append(item);
+  }
+  updateGradeControls();
+}
+
+function selectRoute(routeId) {
+  activeRouteId = routeId;
+  lastSentGrade = null;
+  const route = activeRoute();
+  if (routeMap) {
+    routeMap.displayRoute(route);
+  }
+  renderRouteList();
+  updateRouteProgressStatus(rideTracker.getRide());
+}
+
+async function removeRoute(route) {
+  if (!window.confirm(`Delete route "${route.name || "Untitled route"}"? This cannot be undone.`)) {
+    return;
+  }
+
+  try {
+    await deleteRoute(route.id);
+    if (activeRouteId === route.id) {
+      activeRouteId = null;
+      lastSentGrade = null;
+    }
+    routes = await loadRoutes();
+    renderRouteList();
+    if (routeMap) {
+      routeMap.displayRoute(activeRoute());
+    }
+    elements.gpxStatus.textContent = "Route deleted.";
+    updateRouteProgressStatus(rideTracker.getRide());
+  } catch (error) {
+    showNotice(`Could not delete route: ${error.message}`, "error");
+  }
+}
+
+function updateGradeControls() {
+  elements.simulateGradeCheckbox.disabled = !activeRoute();
+  if (!activeRoute()) {
+    elements.simulateGradeCheckbox.checked = false;
+  }
+}
+
+function handleSimulateGradeChange() {
+  lastSentGrade = null;
+  if (!elements.simulateGradeCheckbox.checked) {
+    resetGradeSimulation();
+    updateRouteProgressStatus(rideTracker.getRide());
+    return;
+  }
+  void maybeUpdateGrade(rideTracker.getRide());
+}
+
+function resetGradeSimulation() {
+  const trainer = connections.trainer;
+  if (!trainer || !simulationSupported || lastSentGrade === null) {
+    return;
+  }
+  trainer.setSimulation({ gradePercent: 0 }).then(() => {
+    lastSentGrade = null;
+  }).catch(() => {});
+}
+
+function updateRouteProgressStatus(ride) {
+  const route = activeRoute();
+  if (!route) {
+    elements.gradeStatus.textContent = "Select a route to follow it during a ride.";
+    return;
+  }
+
+  if (!ride || !["in_progress", "paused"].includes(ride.status)) {
+    elements.gradeStatus.textContent = `${route.name || "Untitled route"} · ${formatRouteDistance(route.distanceMeters)} ready to ride.`;
+    return;
+  }
+
+  const state = routeStateAtDistance(route, ride.distanceMeters);
+  elements.gradeStatus.textContent = `Route progress ${formatRouteDistance(ride.distanceMeters)} / ${formatRouteDistance(route.distanceMeters)} · ${state.gradePercent.toFixed(1)}% grade`;
+}
+
+async function maybeUpdateGrade(ride) {
+  if (gradeCommandPending || !elements.simulateGradeCheckbox.checked) {
+    return;
+  }
+  if (!ride || ride.status !== "in_progress") {
+    return;
+  }
+  const route = activeRoute();
+  const trainer = connections.trainer;
+  if (!route || !trainer || !simulationSupported || elements.trainerStatus.dataset.state !== "connected") {
+    return;
+  }
+
+  const state = routeStateAtDistance(route, ride.distanceMeters);
+  const gradePercent = Math.round(state.gradePercent * 10) / 10;
+  if (lastSentGrade !== null && Math.abs(gradePercent - lastSentGrade) < 0.5) {
+    return;
+  }
+
+  gradeCommandPending = true;
+  try {
+    await trainer.setSimulation({ gradePercent });
+    lastSentGrade = gradePercent;
+    gradeErrorShown = false;
+  } catch (error) {
+    if (!gradeErrorShown) {
+      showNotice(`Grade simulation failed: ${error.message}`, "error");
+      gradeErrorShown = true;
+    }
+  } finally {
+    gradeCommandPending = false;
+  }
+}
+
 function updateResistanceControls() {
   const trainerReady = Boolean(
     connections.trainer
@@ -229,7 +544,12 @@ async function requestTargetPower(watts) {
     await trainer.setTargetPower(watts);
     elements.targetPowerInput.value = String(watts);
     elements.ergStatus.textContent = `Target set to ${watts} W.`;
-    clearNotice();
+    if (elements.simulateGradeCheckbox.checked) {
+      elements.simulateGradeCheckbox.checked = false;
+      showNotice("ERG target set; grade simulation was turned off. The two modes override each other.");
+    } else {
+      clearNotice();
+    }
     return watts;
   } catch (error) {
     elements.ergStatus.textContent = "The trainer did not accept the target.";
@@ -338,6 +658,13 @@ function handleRideUpdate(ride, { reason, persist }) {
   elements.distance.textContent = displayDistance.toFixed(2);
   updateRideControls(ride);
   renderRideSummary(ride);
+  const route = activeRoute();
+  if (route) {
+    const followRide = ["in_progress", "paused"].includes(ride.status);
+    routeMap?.setProgress(route, followRide ? ride.distanceMeters : null);
+  }
+  void maybeUpdateGrade(ride);
+  updateRouteProgressStatus(ride);
   if (["started", "restored", "loaded"].includes(reason)) {
     elements.rideTitle.value = ride.title;
     elements.rideNotes.value = ride.notes;
@@ -387,6 +714,9 @@ async function resumeRecoveredRide() {
   }
 
   try {
+    if (pendingRide.routeId) {
+      selectRoute(pendingRide.routeId);
+    }
     rideTracker.restore(pendingRide);
     pendingRide = null;
     elements.recoveryPanel.hidden = true;
@@ -427,11 +757,13 @@ function startRide() {
 
   try {
     clearNotice();
-    rideTracker.start({
+    const ride = rideTracker.start({
       title: elements.rideTitle.value,
       notes: elements.rideNotes.value,
+      routeId: activeRouteId,
     });
     void requestScreenWakeLock();
+    void maybeUpdateGrade(ride);
   } catch (error) {
     showNotice(error.message, "error");
   }
@@ -450,6 +782,11 @@ function resumeRide() {
 function finishRide() {
   rideTracker.stop();
   void releaseScreenWakeLock();
+  resetGradeSimulation();
+  const route = activeRoute();
+  if (route) {
+    routeMap?.setProgress(route, null);
+  }
 }
 
 async function saveRideDetails(event) {
@@ -548,6 +885,7 @@ async function saveSettingsFromForm(event) {
     maxHeartRate: Number(formData.get("maxHeartRate")),
     restingHeartRate: Number(formData.get("restingHeartRate")),
     units: formData.get("units"),
+    mapApiKey: String(formData.get("mapApiKey") ?? "").trim(),
   };
   const validationError = validateSettings(nextSettings);
   if (validationError) {
@@ -560,11 +898,23 @@ async function saveSettingsFromForm(event) {
   elements.settingsStatus.textContent = "Saving…";
   elements.settingsStatus.dataset.state = "saving";
   try {
+    const previousMapApiKey = settings.mapApiKey;
     await saveSettings(nextSettings);
     settings = nextSettings;
     updateUnitLabels();
     renderMetrics(latestMetrics);
     renderRideSummary(rideTracker.getRide());
+    renderRouteList();
+    updateRouteProgressStatus(rideTracker.getRide());
+    if (routeMap && previousMapApiKey !== settings.mapApiKey) {
+      routeMap.destroy();
+      routeMap = null;
+      if (!elements.routesPanel.hidden) {
+        ensureRouteMap();
+      } else {
+        updateDrawControls();
+      }
+    }
     elements.settingsStatus.textContent = "Settings saved.";
     elements.settingsStatus.dataset.state = "saved";
     clearNotice();
@@ -587,6 +937,9 @@ async function toggleSensor(sensor) {
     connections[connectionKey].disconnect();
     connections[connectionKey] = null;
     setSensorStatus(sensor, "disconnected");
+    if (sensor === "trainer") {
+      lastSentGrade = null;
+    }
     if (!connections.trainer && !connections.heartRate && !connections.simulatorStop) {
       setRideState("Ready when you are", false);
     }
@@ -610,6 +963,10 @@ async function toggleSensor(sensor) {
     setSensorStatus(sensor, state);
     if (sensor === "trainer") {
       trainerControlSupported = state === "connected" ? trainerControlSupported : false;
+      simulationSupported = state === "connected" ? simulationSupported : false;
+      if (state !== "connected") {
+        lastSentGrade = null;
+      }
       updateResistanceControls();
     }
     if (state === "connected") {
@@ -620,8 +977,9 @@ async function toggleSensor(sensor) {
     }
   };
   const onError = (message) => showNotice(message, "error");
-  const onControlStatus = ({ supported, message }) => {
+  const onControlStatus = ({ supported, simulationSupported: nextSimulationSupported, message }) => {
     trainerControlSupported = supported;
+    simulationSupported = nextSimulationSupported;
     elements.ergStatus.textContent = message;
     updateResistanceControls();
   };
@@ -704,6 +1062,7 @@ function toggleSimulator() {
 
 elements.rideTab.addEventListener("click", () => activateTab(elements.rideTab));
 elements.sensorsTab.addEventListener("click", () => activateTab(elements.sensorsTab));
+elements.routesTab.addEventListener("click", () => activateTab(elements.routesTab));
 elements.appTabs.addEventListener("keydown", handleTabKeydown);
 elements.trainerButton.addEventListener("click", () => void toggleSensor("trainer"));
 elements.heartButton.addEventListener("click", () => void toggleSensor("heartRate"));
@@ -719,6 +1078,12 @@ elements.rideResumeButton.addEventListener("click", resumeRide);
 elements.rideStopButton.addEventListener("click", finishRide);
 elements.recoveryResumeButton.addEventListener("click", () => void resumeRecoveredRide());
 elements.recoveryDiscardButton.addEventListener("click", () => void discardRecoveredRide());
+elements.routeDrawButton.addEventListener("click", toggleRouteDrawing);
+elements.routeUndoButton.addEventListener("click", () => routeMap?.removeLastDrawnPoint());
+elements.routeClearButton.addEventListener("click", () => routeMap?.clearDrawn());
+elements.routeSaveButton.addEventListener("click", saveDrawnRoute);
+elements.gpxInput.addEventListener("change", importGpxFile);
+elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.exportTcxButton.addEventListener("click", () => {
   const ride = rideTracker.getRide();
   if (!ride || ride.status !== "completed") {
@@ -746,3 +1111,16 @@ startAutosave(
 );
 void initializeSettings();
 void initializeRides();
+
+async function initializeRoutes() {
+  try {
+    routes = await loadRoutes();
+  } catch (error) {
+    showNotice(`Could not load saved routes: ${error.message}`, "error");
+    routes = [];
+  }
+  renderRouteList();
+  updateRouteProgressStatus(rideTracker.getRide());
+}
+
+void initializeRoutes();

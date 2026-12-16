@@ -53,9 +53,12 @@ export function createTcx(ride) {
       ? `<ns3:Watts>${Math.round(sample.powerW)}</ns3:Watts>`
       : "";
     const speed = Number.isFinite(sample.speedKph) ? `<ns3:Speed>${formatNumber(sample.speedKph / 3.6)}</ns3:Speed>` : "";
+    const altitude = Number.isFinite(sample.elevationMeters)
+      ? `<AltitudeMeters>${formatNumber(sample.elevationMeters)}</AltitudeMeters>`
+      : "";
     const extensions = power || speed ? `<Extensions><ns3:TPX>${speed}${power}</ns3:TPX></Extensions>` : "";
 
-    return `<Trackpoint><Time>${escapeXml(sample.timestamp)}</Time><DistanceMeters>${formatNumber(sample.distanceMeters)}</DistanceMeters>${heartRate}${cadence}${extensions}</Trackpoint>`;
+    return `<Trackpoint><Time>${escapeXml(sample.timestamp)}</Time>${altitude}<DistanceMeters>${formatNumber(sample.distanceMeters)}</DistanceMeters>${heartRate}${cadence}${extensions}</Trackpoint>`;
   }).join("");
 
   return `<?xml version="1.0" encoding="UTF-8"?>

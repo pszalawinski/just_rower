@@ -1,7 +1,8 @@
 const DATABASE_NAME = "just_rower";
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 const SETTINGS_STORE = "settings";
 const RIDES_STORE = "rides";
+const ROUTES_STORE = "routes";
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -13,6 +14,9 @@ function openDatabase() {
       }
       if (!database.objectStoreNames.contains(RIDES_STORE)) {
         database.createObjectStore(RIDES_STORE, { keyPath: "id" });
+      }
+      if (!database.objectStoreNames.contains(ROUTES_STORE)) {
+        database.createObjectStore(ROUTES_STORE, { keyPath: "id" });
       }
     });
     request.addEventListener("success", () => resolve(request.result), { once: true });
@@ -58,6 +62,19 @@ export async function saveRide(ride) {
 
 export async function deleteRide(rideId) {
   await withStore(RIDES_STORE, "readwrite", (store) => store.delete(rideId));
+}
+
+export async function loadRoutes() {
+  const routes = await withStore(ROUTES_STORE, "readonly", (store) => store.getAll());
+  return routes.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveRoute(route) {
+  await withStore(ROUTES_STORE, "readwrite", (store) => store.put(route));
+}
+
+export async function deleteRoute(routeId) {
+  await withStore(ROUTES_STORE, "readwrite", (store) => store.delete(routeId));
 }
 
 export async function getSetting(key) {
