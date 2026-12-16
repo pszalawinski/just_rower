@@ -1044,10 +1044,79 @@ h2 {
   }
 
   .intro {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 17px;
-    padding-top: 35px;
+    align-items: center;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 0 8px;
+  }
+
+  .intro .eyebrow {
+    display: none;
+  }
+
+  .intro h1 {
+    margin-bottom: 0;
+    font-size: 19px;
+  }
+
+  .ride-indicator {
+    padding: 7px 10px;
+    font-size: 10px;
+  }
+
+  .sensor-chips {
+    margin-top: 6px;
+  }
+
+  .sensor-chip {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 11px;
+  }
+
+  .metrics-section {
+    margin-top: 8px;
+    padding: 11px;
+  }
+
+  .metrics-heading {
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+
+  .metrics-heading > div {
+    display: none;
+  }
+
+  .route-card-section {
+    margin-top: 8px;
+    padding: 11px;
+  }
+
+  .route-card-heading {
+    margin-bottom: 8px;
+  }
+
+  .route-card-heading .eyebrow {
+    display: none;
+  }
+
+  .route-card-heading h2 {
+    font-size: 14px;
+  }
+
+  .mini-map {
+    height: 180px;
+  }
+
+  .route-card-progress {
+    margin-top: 8px;
+  }
+
+  .recovery-panel {
+    margin-top: 8px;
+    padding: 10px;
   }
 
   .connection-panel,
@@ -1100,11 +1169,35 @@ h2 {
   }
 
   .metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .metric-card {
+    min-height: 0;
+    padding: 9px 10px;
+  }
+
+  .metric-label {
+    margin-bottom: 4px;
   }
 
   .metric-value {
-    font-size: 34px;
+    min-height: 0;
+    gap: 4px;
+    font-size: 22px;
+  }
+
+  .metric-unit {
+    font-size: 9px;
+  }
+
+  .metric-note {
+    overflow: hidden;
+    margin-top: 3px;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -1161,12 +1254,11 @@ h2 {
   }
 
   .metric-card {
-    min-height: 112px;
-    padding: 13px;
+    padding: 8px 9px;
   }
 
   .metric-value {
-    font-size: 28px;
+    font-size: 21px;
   }
 
   .settings-grid {
