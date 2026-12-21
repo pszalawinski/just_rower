@@ -1,18 +1,18 @@
-import { startAutosave } from "./autosave.js?v=15";
-import { renderRideCharts } from "./charts.js?v=15";
-import { downloadTcx } from "./export.js?v=15";
-import { connectTrainer } from "./ftms.js?v=15";
-import { searchAddress } from "./geocode.js?v=15";
-import { parseGpx } from "./gpx.js?v=15";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=15";
-import { connectHeartRateMonitor } from "./heartrate.js?v=15";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=15";
-import { createRideTracker, summarizeRide } from "./ride.js?v=15";
-import { routeBetween } from "./router.js?v=15";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=15";
-import { startSimulator } from "./simulator.js?v=15";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=15";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=15";
+import { startAutosave } from "./autosave.js?v=16";
+import { renderRideCharts } from "./charts.js?v=16";
+import { downloadTcx } from "./export.js?v=16";
+import { connectTrainer } from "./ftms.js?v=16";
+import { searchAddress } from "./geocode.js?v=16";
+import { parseGpx } from "./gpx.js?v=16";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=16";
+import { connectHeartRateMonitor } from "./heartrate.js?v=16";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=16";
+import { createRideTracker, summarizeRide } from "./ride.js?v=16";
+import { routeBetween } from "./router.js?v=16";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=16";
+import { startSimulator } from "./simulator.js?v=16";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=16";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=16";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -60,8 +60,7 @@ const elements = {
   summaryElevation: document.querySelector("#summary-elevation"),
   summaryCalories: document.querySelector("#summary-calories"),
   exportTcxButton: document.querySelector("#export-tcx-button"),
-  powerChart: document.querySelector("#power-chart"),
-  heartRateChart: document.querySelector("#heart-rate-chart"),
+  rideCharts: document.querySelector("#ride-charts"),
   settingsForm: document.querySelector("#settings-form"),
   settingsStatus: document.querySelector("#settings-status"),
   power: document.querySelector("#power-value"),
@@ -188,6 +187,9 @@ function activateTab(selectedTab, focus = false) {
   document.body.dataset.panel = selectedTab.id.replace("-tab", "");
   if (selectedTab === elements.rideTab) {
     miniMap?.refresh();
+  }
+  if (selectedTab === elements.trainerTab) {
+    renderRideSummary(rideTracker.getRide());
   }
   if (focus) {
     selectedTab.focus();
@@ -861,8 +863,11 @@ function renderRideSummary(ride) {
   elements.summaryElevation.textContent = `${Math.round(summary.elevationGainMeters)} m`;
   elements.summaryCalories.textContent = summary.caloriesKcal === null ? "--" : `${summary.caloriesKcal} kcal`;
   elements.exportTcxButton.disabled = ride.status !== "completed";
-  renderRideCharts(ride, elements.powerChart, elements.heartRateChart);
   elements.rideSummarySection.hidden = false;
+  // Charts are sized to their container, which has no width on a hidden tab.
+  if (!elements.trainerPanel.hidden) {
+    renderRideCharts(ride, elements.rideCharts, { units: settings.units });
+  }
 }
 
 function persistRide(ride) {
@@ -1312,6 +1317,11 @@ elements.exportTcxButton.addEventListener("click", () => {
     return;
   }
   downloadTcx(ride, routes.find((route) => route.id === ride.routeId));
+});
+window.addEventListener("resize", () => {
+  if (!elements.trainerPanel.hidden) {
+    renderRideSummary(rideTracker.getRide());
+  }
 });
 document.addEventListener("visibilitychange", () => {
   const ride = rideTracker.getRide();

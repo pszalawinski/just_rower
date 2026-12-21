@@ -1,4 +1,4 @@
-import { lapPosition, LOOP_CLOSED_METERS } from "./grade.js?v=15";
+import { lapPosition, LOOP_CLOSED_METERS } from "./grade.js?v=16";
 
 // OSM's tile policy: keep the attribution visible and never prefetch tiles.
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";

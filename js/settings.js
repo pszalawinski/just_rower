@@ -1,4 +1,4 @@
-import { getSetting, saveSetting } from "./storage.js?v=15";
+import { getSetting, saveSetting } from "./storage.js?v=16";
 
 const SETTINGS_KEY = "profile";
 
