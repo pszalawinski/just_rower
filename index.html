@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#000000">
     <title>just_rower | Indoor ride</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c5f36b'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='%2317200f'%3Ejr%3C/text%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/style.css?v=20">
-    <script type="module" src="js/app.js?v=20"></script>
+    <link rel="stylesheet" href="css/style.css?v=21">
+    <script type="module" src="js/app.js?v=21"></script>
   </head>
   <body data-panel="ride">
     <main class="app-shell">
@@ -80,7 +80,7 @@
         </div>
 
         <div class="card erg" id="erg-bar" hidden>
-          <div class="erg-label"><span class="label">ERG target</span><small id="erg-status" role="status" aria-live="polite"></small></div>
+          <div class="erg-label"><span class="label" id="trainer-mode">Free ride</span><small id="erg-status" role="status" aria-live="polite"></small></div>
           <button class="step" id="target-power-down-button" type="button" disabled aria-label="Decrease target power by 5 watts">−</button>
           <label class="erg-value">
             <input id="target-power-input" type="number" min="0" max="2000" step="1" value="150" inputmode="numeric" aria-label="Target power in watts">
@@ -181,7 +181,7 @@
             <button class="button button-primary" id="export-tcx-button" type="button">Export TCX</button>
             <button class="button destructive" id="delete-ride-button" type="button">Delete ride</button>
           </div>
-          <p class="footnote">A ride on a route exports with a map. On Strava, set it to "Workout" or "Only You": simulated positions do not belong on road segment leaderboards.</p>
+          <p class="footnote">A ride on a route exports with a map. On Strava, set the visibility to "Only You": simulated positions do not belong on road segment leaderboards. Do not pick the "Workout" type, because Strava hides the map for it.</p>
         </section>
       </div>
 
@@ -224,6 +224,10 @@
           <label class="row">
             <span>Auto-pause<small>Stops the timer when you stop pedalling</small></span>
             <input class="switch" name="autoPause" type="checkbox">
+          </label>
+          <label class="row">
+            <span>Grade strength<small>Scales the climbs sent to the trainer. 100% is the real grade</small></span>
+            <span class="row-end"><input name="gradeStrength" type="number" inputmode="numeric" min="50" max="300" step="10" required><span>%</span></span>
           </label>
         </form>
         <p class="footnote" id="settings-status" role="status" aria-live="polite">Changes are saved on this device.</p>

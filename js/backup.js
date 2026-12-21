@@ -1,6 +1,6 @@
 // One JSON file with everything the app has saved, and loading it back.
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=20";
-import { getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=20";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=21";
+import { getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=21";
 
 const APP = "just_rower";
 const FORMAT = 1;

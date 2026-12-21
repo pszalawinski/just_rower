@@ -1,4 +1,4 @@
-import { getSetting, saveSetting } from "./storage.js?v=20";
+import { getSetting, saveSetting } from "./storage.js?v=21";
 
 const SETTINGS_KEY = "profile";
 
@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   restingHeartRate: 60,
   units: "km",
   autoPause: true,
+  gradeStrength: 100,
 });
 
 export async function loadSettings() {
@@ -24,7 +25,7 @@ export async function saveSettings(settings) {
 }
 
 export function validateSettings(settings) {
-  const { ftp, maxHeartRate, restingHeartRate, units, autoPause } = settings;
+  const { ftp, maxHeartRate, restingHeartRate, units, autoPause, gradeStrength } = settings;
   if (!Number.isInteger(ftp) || ftp < 50 || ftp > 1000) {
     return "FTP must be a whole number from 50 to 1000 watts.";
   }
@@ -42,6 +43,9 @@ export function validateSettings(settings) {
   }
   if (typeof autoPause !== "boolean") {
     return "Auto-pause must be on or off.";
+  }
+  if (!Number.isInteger(gradeStrength) || gradeStrength < 50 || gradeStrength > 300) {
+    return "Grade strength must be a whole number from 50 to 300 percent.";
   }
   return null;
 }

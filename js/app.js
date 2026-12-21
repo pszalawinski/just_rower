@@ -1,20 +1,20 @@
-import { startAutosave } from "./autosave.js?v=20";
-import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=20";
-import { renderRideCharts } from "./charts.js?v=20";
-import { createTcxFile } from "./export.js?v=20";
-import { connectTrainer } from "./ftms.js?v=20";
-import { searchAddress } from "./geocode.js?v=20";
-import { parseGpx } from "./gpx.js?v=20";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=20";
-import { renderHistoryList, routeThumbnail } from "./history.js?v=20";
-import { connectHeartRateMonitor } from "./heartrate.js?v=20";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=20";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=20";
-import { routeBetween } from "./router.js?v=20";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=20";
-import { startSimulator } from "./simulator.js?v=20";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=20";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=20";
+import { startAutosave } from "./autosave.js?v=21";
+import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=21";
+import { renderRideCharts } from "./charts.js?v=21";
+import { createTcxFile } from "./export.js?v=21";
+import { connectTrainer } from "./ftms.js?v=21";
+import { searchAddress } from "./geocode.js?v=21";
+import { parseGpx } from "./gpx.js?v=21";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=21";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=21";
+import { connectHeartRateMonitor } from "./heartrate.js?v=21";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=21";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=21";
+import { routeBetween } from "./router.js?v=21";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=21";
+import { startSimulator } from "./simulator.js?v=21";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=21";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=21";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -33,6 +33,7 @@ const elements = {
   targetPowerUpButton: document.querySelector("#target-power-up-button"),
   targetPowerApplyButton: document.querySelector("#target-power-apply-button"),
   ergStatus: document.querySelector("#erg-status"),
+  trainerMode: document.querySelector("#trainer-mode"),
   trainerStatus: document.querySelector("#trainer-status"),
   heartStatus: document.querySelector("#heart-status"),
   notice: document.querySelector("#notice"),
@@ -143,6 +144,16 @@ let routeMapLoading = false;
 let simulationSupported = false;
 let gradeCommandPending = false;
 let lastSentGrade = null;
+
+// What the trainer was last told: nothing, a power target, or a slope.
+function showTrainerMode(mode = {}) {
+  const sign = mode.gradePercent > 0 ? "+" : "";
+  elements.trainerMode.textContent = mode.targetWatts !== undefined
+    ? `ERG ${mode.targetWatts} W`
+    : mode.gradePercent !== undefined
+      ? `Grade ${sign}${mode.gradePercent.toFixed(1)}%`
+      : "Free ride";
+}
 let gradeErrorShown = false;
 
 const appTabs = [
@@ -273,6 +284,7 @@ function setSensorStatus(sensor, state) {
   if (sensor === "trainer") {
     if (state === "disconnected" || state === "simulated") {
       elements.ergStatus.textContent = "";
+      showTrainerMode();
     }
     updateResistanceControls();
   }
@@ -734,6 +746,7 @@ function resetGradeSimulation() {
   }
   trainer.setSimulation({ gradePercent: 0 }).then(() => {
     lastSentGrade = null;
+    showTrainerMode();
   }).catch(() => {});
 }
 
@@ -779,7 +792,8 @@ async function maybeUpdateGrade(ride) {
   }
 
   const state = routeStateAtDistance(route, ride.distanceMeters);
-  const gradePercent = Math.round(state.gradePercent * 10) / 10;
+  const strength = settings.gradeStrength / 100;
+  const gradePercent = Math.max(-40, Math.min(40, Math.round(state.gradePercent * strength * 10) / 10));
   if (lastSentGrade !== null && Math.abs(gradePercent - lastSentGrade) < 0.5) {
     return;
   }
@@ -788,6 +802,7 @@ async function maybeUpdateGrade(ride) {
   try {
     await trainer.setSimulation({ gradePercent });
     lastSentGrade = gradePercent;
+    showTrainerMode({ gradePercent });
     gradeErrorShown = false;
   } catch (error) {
     if (!gradeErrorShown) {
@@ -827,6 +842,7 @@ async function requestTargetPower(watts) {
     elements.targetPowerInput.value = String(watts);
     elements.targetPowerApplyButton.hidden = true;
     elements.ergStatus.textContent = `Target set to ${watts} W.`;
+    showTrainerMode({ targetWatts: watts });
     if (elements.simulateGradeCheckbox.checked) {
       elements.simulateGradeCheckbox.checked = false;
       showNotice("ERG target set; grade simulation was turned off. The two modes override each other.");
@@ -1325,6 +1341,7 @@ async function saveSettingsFromForm(event) {
     restingHeartRate: Number(formData.get("restingHeartRate")),
     units: formData.get("units"),
     autoPause: elements.settingsForm.elements.namedItem("autoPause").checked,
+    gradeStrength: Number(formData.get("gradeStrength")),
   };
   const validationError = validateSettings(nextSettings);
   if (validationError) {
@@ -1337,8 +1354,12 @@ async function saveSettingsFromForm(event) {
   elements.settingsStatus.dataset.state = "saving";
   try {
     await saveSettings(nextSettings);
+    if (nextSettings.gradeStrength !== settings.gradeStrength) {
+      lastSentGrade = null;
+    }
     settings = nextSettings;
     updateUnitLabels();
+    void maybeUpdateGrade(rideTracker.getRide());
     renderMetrics(latestMetrics);
     renderRouteList();
     updateRouteProgressStatus(rideTracker.getRide());
