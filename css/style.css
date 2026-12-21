@@ -564,6 +564,14 @@ strong.tile-value {
   content: "";
 }
 
+.action-row {
+  color: var(--accent);
+}
+
+.action-row:disabled {
+  opacity: 0.4;
+}
+
 .row small {
   display: block;
   color: var(--dim);

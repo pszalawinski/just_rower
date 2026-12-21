@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#000000">
     <title>just_rower | Indoor ride</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c5f36b'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='%2317200f'%3Ejr%3C/text%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/style.css?v=19">
-    <script type="module" src="js/app.js?v=19"></script>
+    <link rel="stylesheet" href="css/style.css?v=20">
+    <script type="module" src="js/app.js?v=20"></script>
   </head>
   <body data-panel="ride">
     <main class="app-shell">
@@ -238,6 +238,15 @@
             <p class="footnote" id="ride-details-status" role="status" aria-live="polite"></p>
           </form>
         </details>
+
+        <h2 class="group-title">Data</h2>
+        <div class="card list">
+          <button class="row action-row" id="backup-button" type="button">Back up</button>
+          <button class="row action-row" id="restore-button" type="button" disabled>Restore from file</button>
+        </div>
+        <input id="restore-input" type="file" accept=".json,application/json" hidden>
+        <p class="footnote" id="backup-status" role="status" aria-live="polite"></p>
+        <p class="footnote">A backup holds your finished rides, routes and settings, including your start address. It is not encrypted, so keep it private, for example in iCloud Drive.</p>
 
         <h2 class="group-title">Developer</h2>
         <div class="card list">

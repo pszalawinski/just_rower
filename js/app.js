@@ -1,19 +1,20 @@
-import { startAutosave } from "./autosave.js?v=19";
-import { renderRideCharts } from "./charts.js?v=19";
-import { downloadTcx } from "./export.js?v=19";
-import { connectTrainer } from "./ftms.js?v=19";
-import { searchAddress } from "./geocode.js?v=19";
-import { parseGpx } from "./gpx.js?v=19";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=19";
-import { renderHistoryList, routeThumbnail } from "./history.js?v=19";
-import { connectHeartRateMonitor } from "./heartrate.js?v=19";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=19";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=19";
-import { routeBetween } from "./router.js?v=19";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=19";
-import { startSimulator } from "./simulator.js?v=19";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=19";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=19";
+import { startAutosave } from "./autosave.js?v=20";
+import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=20";
+import { renderRideCharts } from "./charts.js?v=20";
+import { createTcxFile } from "./export.js?v=20";
+import { connectTrainer } from "./ftms.js?v=20";
+import { searchAddress } from "./geocode.js?v=20";
+import { parseGpx } from "./gpx.js?v=20";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=20";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=20";
+import { connectHeartRateMonitor } from "./heartrate.js?v=20";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=20";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=20";
+import { routeBetween } from "./router.js?v=20";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=20";
+import { startSimulator } from "./simulator.js?v=20";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=20";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=20";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -67,6 +68,10 @@ const elements = {
   exportTcxButton: document.querySelector("#export-tcx-button"),
   rideCharts: document.querySelector("#ride-charts"),
   settingsForm: document.querySelector("#settings-form"),
+  backupButton: document.querySelector("#backup-button"),
+  restoreButton: document.querySelector("#restore-button"),
+  restoreInput: document.querySelector("#restore-input"),
+  backupStatus: document.querySelector("#backup-status"),
   settingsStatus: document.querySelector("#settings-status"),
   power: document.querySelector("#power-value"),
   powerZone: document.querySelector("#power-zone"),
@@ -863,6 +868,95 @@ async function adjustTargetPower(delta) {
   await applyTargetPowerFromInput();
 }
 
+function canRestore() {
+  return rideStorageReady && !pendingRide
+    && !["in_progress", "paused"].includes(rideTracker.getRide()?.status);
+}
+
+// The share sheet can save to Files or iCloud Drive; elsewhere the file is downloaded.
+async function saveFile(file) {
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (error) {
+      if (error.name === "AbortError") {
+        return false;
+      }
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = file.name;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
+function showLastBackup(createdAt) {
+  elements.backupStatus.textContent = createdAt
+    ? `Last backup: ${new Date(createdAt).toLocaleString()}`
+    : "Not backed up yet.";
+}
+
+async function backUp() {
+  elements.backupButton.disabled = true;
+  try {
+    const backup = await createBackup();
+    const file = new File([JSON.stringify(backup)], backupFileName(backup), { type: "application/json" });
+    if (await saveFile(file)) {
+      await saveSetting("last-backup", backup.createdAt);
+      showLastBackup(backup.createdAt);
+    }
+  } catch (error) {
+    showNotice(`Could not back up: ${error.message}`, "error");
+  } finally {
+    elements.backupButton.disabled = false;
+  }
+}
+
+const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+async function restoreFromFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) {
+    return;
+  }
+
+  try {
+    const backup = parseBackup(await file.text());
+    if (!canRestore()) {
+      throw new Error("Finish the current ride first.");
+    }
+    const made = new Date(backup.createdAt).toLocaleString();
+    const contents = `${counted(backup.rides.length, "ride")} and ${counted(backup.routes.length, "route")}`;
+    if (!window.confirm(`Restore the backup from ${made}? It holds ${contents}. Those not on this device are added, and your settings are replaced by the ones in the file. The app then reloads.`)) {
+      return;
+    }
+    const added = await applyBackup(backup);
+    // The reload makes every screen read the new data; the message has to survive it.
+    window.sessionStorage.setItem("restored", `Restored: ${counted(added.rides, "ride")} and ${counted(added.routes, "route")} added.`);
+    window.location.reload();
+  } catch (error) {
+    showNotice(`Could not restore: ${error.message}`, "error");
+  }
+}
+
+async function initializeBackup() {
+  const restored = window.sessionStorage.getItem("restored");
+  if (restored) {
+    window.sessionStorage.removeItem("restored");
+    showNotice(restored);
+  }
+  try {
+    showLastBackup(await getSetting("last-backup"));
+  } catch (error) {
+    showNotice(`Could not load the last backup date: ${error.message}`, "error");
+  }
+}
+
 function updateRideControls(ride) {
   const status = ride?.status;
   const hasPendingRide = Boolean(pendingRide);
@@ -879,6 +973,8 @@ function updateRideControls(ride) {
   elements.rideResumeButton.hidden = status !== "paused";
   elements.rideStopButton.hidden = status !== "in_progress" && status !== "paused";
 
+  // Restoring reloads the page, which must not interrupt a ride.
+  elements.restoreButton.disabled = !canRestore();
   const autoPaused = status === "paused" && Boolean(ride.autoPaused);
   elements.autoPauseLabel.hidden = !autoPaused;
 
@@ -1384,6 +1480,9 @@ elements.targetPowerApplyButton.addEventListener("click", () => void applyTarget
 elements.settingsForm.addEventListener("submit", (event) => event.preventDefault());
 elements.settingsForm.addEventListener("change", (event) => void saveSettingsFromForm(event));
 elements.notice.addEventListener("click", clearNotice);
+elements.backupButton.addEventListener("click", () => void backUp());
+elements.restoreButton.addEventListener("click", () => elements.restoreInput.click());
+elements.restoreInput.addEventListener("change", (event) => void restoreFromFile(event));
 elements.historyBackButton.addEventListener("click", () => void showHistoryList());
 elements.deleteRideButton.addEventListener("click", () => void removeViewedRide());
 elements.routeEditButton.addEventListener("click", () => {
@@ -1418,7 +1517,9 @@ elements.startForgetButton.addEventListener("click", () => void forgetDefaultSta
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.exportTcxButton.addEventListener("click", () => {
   if (viewedRide) {
-    downloadTcx(viewedRide, routes.find((route) => route.id === viewedRide.routeId));
+    // Built before any await, so the share sheet still counts the tap.
+    void saveFile(createTcxFile(viewedRide, routes.find((route) => route.id === viewedRide.routeId)))
+      .catch((error) => showNotice(`Could not export: ${error.message}`, "error"));
   }
 });
 window.addEventListener("resize", () => {
@@ -1450,6 +1551,7 @@ startAutosave(
 void initializeSettings();
 void initializeRides();
 void initializeStart();
+void initializeBackup();
 
 async function initializeRoutes() {
   try {
