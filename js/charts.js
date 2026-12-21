@@ -1,4 +1,4 @@
-import { summarizeRide } from "./ride.js?v=19";
+import { summarizeRide } from "./ride.js?v=20";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const HEIGHT = 140;

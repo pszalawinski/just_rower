@@ -1,4 +1,4 @@
-import { connectNotifications } from "./connection.js?v=19";
+import { connectNotifications } from "./connection.js?v=20";
 
 const HEART_RATE_SERVICE = "heart_rate";
 const HEART_RATE_MEASUREMENT = "heart_rate_measurement";

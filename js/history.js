@@ -1,5 +1,5 @@
 // The list of finished rides and the small route drawings used in lists.
-import { summarizeRide } from "./ride.js?v=19";
+import { summarizeRide } from "./ride.js?v=20";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const THUMB_SIZE = 44;
