@@ -191,6 +191,9 @@ function activateTab(selectedTab, focus = false) {
     void ensureRouteMap();
   }
   document.body.dataset.panel = selectedTab.id.replace("-tab", "");
+  if (selectedTab === elements.rideTab) {
+    miniMap?.refresh();
+  }
   if (focus) {
     selectedTab.focus();
   }
@@ -455,10 +458,8 @@ async function ensureRouteMap() {
     });
     updateDrawControls();
     routeMap.setStart(currentStart());
-    const route = activeRoute();
-    if (route) {
-      routeMap.displayRoute(route);
-    }
+    routeMap.displayRoute(activeRoute());
+    showRideProgress(routeMap);
   } finally {
     routeMapLoading = false;
   }
@@ -593,12 +594,23 @@ function renderRouteList() {
   updateGradeControls();
 }
 
+function showRideProgress(map) {
+  const route = activeRoute();
+  if (!map || !route) {
+    return;
+  }
+  const ride = rideTracker.getRide();
+  const followRide = ["in_progress", "paused"].includes(ride?.status);
+  map.setProgress(route, followRide ? ride.distanceMeters : null);
+}
+
 function selectRoute(routeId) {
   activeRouteId = routeId;
   lastSentGrade = null;
   const route = activeRoute();
   if (routeMap) {
     routeMap.displayRoute(route);
+    showRideProgress(routeMap);
   }
   void ensureMiniMap();
   renderRouteList();
@@ -626,11 +638,9 @@ async function ensureMiniMap() {
     }
     miniMap.setStart(currentStart());
   }
-  const route = activeRoute();
-  if (route) {
-    miniMap.displayRoute(route);
-    miniMap.refresh();
-  }
+  miniMap.displayRoute(activeRoute());
+  showRideProgress(miniMap);
+  miniMap.refresh();
 }
 
 async function removeRoute(route) {
@@ -877,12 +887,8 @@ function handleRideUpdate(ride, { reason, persist }) {
   elements.distance.textContent = displayDistance.toFixed(2);
   updateRideControls(ride);
   renderRideSummary(ride);
-  const route = activeRoute();
-  if (route) {
-    const followRide = ["in_progress", "paused"].includes(ride.status);
-    routeMap?.setProgress(route, followRide ? ride.distanceMeters : null);
-    miniMap?.setProgress(route, followRide ? ride.distanceMeters : null);
-  }
+  showRideProgress(routeMap);
+  showRideProgress(miniMap);
   void maybeUpdateGrade(ride);
   updateRouteProgressStatus(ride);
   if (["started", "restored", "loaded"].includes(reason)) {
