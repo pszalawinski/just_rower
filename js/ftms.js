@@ -1,4 +1,4 @@
-import { connectNotifications } from "./connection.js?v=17";
+import { connectNotifications } from "./connection.js?v=18";
 
 const FTMS_SERVICE = "00001826-0000-1000-8000-00805f9b34fb";
 const INDOOR_BIKE_DATA = "00002ad2-0000-1000-8000-00805f9b34fb";

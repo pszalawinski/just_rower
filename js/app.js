@@ -1,40 +1,39 @@
-import { startAutosave } from "./autosave.js?v=17";
-import { renderRideCharts } from "./charts.js?v=17";
-import { downloadTcx } from "./export.js?v=17";
-import { connectTrainer } from "./ftms.js?v=17";
-import { searchAddress } from "./geocode.js?v=17";
-import { parseGpx } from "./gpx.js?v=17";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=17";
-import { connectHeartRateMonitor } from "./heartrate.js?v=17";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=17";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=17";
-import { routeBetween } from "./router.js?v=17";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=17";
-import { startSimulator } from "./simulator.js?v=17";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=17";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=17";
+import { startAutosave } from "./autosave.js?v=18";
+import { renderRideCharts } from "./charts.js?v=18";
+import { downloadTcx } from "./export.js?v=18";
+import { connectTrainer } from "./ftms.js?v=18";
+import { searchAddress } from "./geocode.js?v=18";
+import { parseGpx } from "./gpx.js?v=18";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=18";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=18";
+import { connectHeartRateMonitor } from "./heartrate.js?v=18";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=18";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=18";
+import { routeBetween } from "./router.js?v=18";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=18";
+import { startSimulator } from "./simulator.js?v=18";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=18";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=18";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
   rideTab: document.querySelector("#ride-tab"),
-  trainerTab: document.querySelector("#trainer-tab"),
+  historyTab: document.querySelector("#history-tab"),
   routesTab: document.querySelector("#routes-tab"),
   settingsTab: document.querySelector("#settings-tab"),
   ridePanel: document.querySelector("#ride-panel"),
-  trainerPanel: document.querySelector("#trainer-panel"),
+  historyPanel: document.querySelector("#history-panel"),
   routesPanel: document.querySelector("#routes-panel"),
   settingsPanel: document.querySelector("#settings-panel"),
-  trainerStatus: document.querySelector("#trainer-status"),
-  heartStatus: document.querySelector("#heart-status"),
-  simulatorButton: document.querySelector("#simulator-button"),  targetPowerInput: document.querySelector("#target-power-input"),
+  simulatorButton: document.querySelector("#simulator-button"),
+  ergBar: document.querySelector("#erg-bar"),
+  targetPowerInput: document.querySelector("#target-power-input"),
   targetPowerDownButton: document.querySelector("#target-power-down-button"),
   targetPowerUpButton: document.querySelector("#target-power-up-button"),
   targetPowerApplyButton: document.querySelector("#target-power-apply-button"),
   ergStatus: document.querySelector("#erg-status"),
   trainerStatus: document.querySelector("#trainer-status"),
   heartStatus: document.querySelector("#heart-status"),
-  rideState: document.querySelector("#ride-state"),
-  rideIndicator: document.querySelector(".ride-indicator"),
   notice: document.querySelector("#notice"),
   rideSaveState: document.querySelector("#ride-save-state"),
   rideStartButton: document.querySelector("#ride-start-button"),
@@ -50,6 +49,12 @@ const elements = {
   rideNotes: document.querySelector("#ride-notes"),
   rideDetailsStatus: document.querySelector("#ride-details-status"),
   rideSummarySection: document.querySelector("#ride-summary-section"),
+  historyListView: document.querySelector("#history-list-view"),
+  historyList: document.querySelector("#history-list"),
+  historyBackButton: document.querySelector("#history-back-button"),
+  deleteRideButton: document.querySelector("#delete-ride-button"),
+  summaryTitle: document.querySelector("#ride-summary-title"),
+  summaryNotes: document.querySelector("#summary-notes"),
   summaryDate: document.querySelector("#summary-date"),
   summaryDuration: document.querySelector("#summary-duration"),
   summaryDistance: document.querySelector("#summary-distance"),
@@ -74,6 +79,9 @@ const elements = {
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
   calories: document.querySelector("#calories-value"),
+  grade: document.querySelector("#grade-value"),
+  startDetails: document.querySelector("#start-details"),
+  startSummary: document.querySelector("#start-summary"),
   startForm: document.querySelector("#start-form"),
   startAddressInput: document.querySelector("#start-address-input"),
   startSearchButton: document.querySelector("#start-search-button"),
@@ -83,7 +91,6 @@ const elements = {
   startStatus: document.querySelector("#start-status"),
   routeMap: document.querySelector("#route-map"),
   miniMap: document.querySelector("#mini-map"),
-  routeCardSection: document.querySelector("#route-card-section"),
   routeCardProgress: document.querySelector("#route-card-progress"),
   openRoutesButton: document.querySelector("#open-routes-button"),
   routeDrawButton: document.querySelector("#route-draw-button"),
@@ -93,6 +100,9 @@ const elements = {
   drawStatus: document.querySelector("#draw-status"),
   routeNameInput: document.querySelector("#route-name-input"),
   routeSaveButton: document.querySelector("#route-save-button"),
+  routeSaveRow: document.querySelector("#route-save-row"),
+  routeEditButton: document.querySelector("#route-edit-button"),
+  drawTools: document.querySelector("#draw-tools"),
   gpxInput: document.querySelector("#gpx-input"),
   gpxStatus: document.querySelector("#gpx-status"),
   routeList: document.querySelector("#route-list"),
@@ -110,6 +120,9 @@ let settings = { ...DEFAULT_SETTINGS };
 let latestMetrics = {};
 let pendingRide = null;
 let latestCompletedRide = null;
+let viewedRide = null;
+let editingRoutes = false;
+let noticeTimer = null;
 let rideStorageReady = false;
 let trainerControlSupported = false;
 let targetCommandPending = false;
@@ -128,8 +141,8 @@ let gradeErrorShown = false;
 
 const appTabs = [
   { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
-  { tab: document.querySelector("#trainer-tab"), panel: document.querySelector("#trainer-panel") },
   { tab: document.querySelector("#routes-tab"), panel: document.querySelector("#routes-panel") },
+  { tab: document.querySelector("#history-tab"), panel: document.querySelector("#history-panel") },
   { tab: document.querySelector("#settings-tab"), panel: document.querySelector("#settings-panel") },
 ];
 
@@ -165,9 +178,13 @@ function updateUnitLabels() {
 }
 
 function showNotice(message, kind = "info") {
+  window.clearTimeout(noticeTimer);
   elements.notice.textContent = message;
   elements.notice.dataset.kind = kind;
   elements.notice.hidden = false;
+  if (kind === "info") {
+    noticeTimer = window.setTimeout(clearNotice, 8000);
+  }
 }
 
 function clearNotice() {
@@ -189,9 +206,10 @@ function activateTab(selectedTab, focus = false) {
   if (selectedTab === elements.rideTab) {
     miniMap?.refresh();
   }
-  if (selectedTab === elements.trainerTab) {
-    renderRideSummary(rideTracker.getRide());
+  if (selectedTab === elements.historyTab) {
+    void showHistoryList();
   }
+  window.scrollTo(0, 0);
   if (focus) {
     selectedTab.focus();
   }
@@ -243,6 +261,12 @@ function setSensorStatus(sensor, state) {
       button.textContent = actionLabel;
     }
   });
+  if (sensor === "trainer") {
+    if (state === "disconnected" || state === "simulated") {
+      elements.ergStatus.textContent = "";
+    }
+    updateResistanceControls();
+  }
 }
 
 function setAllSensorButtonsDisabled(disabled) {
@@ -262,7 +286,8 @@ function renderMetrics(metrics) {
   if (metrics.heartRateBpm !== undefined) {
     const heartRateBpm = Math.round(metrics.heartRateBpm);
     elements.heartRate.textContent = heartRateBpm;
-    elements.heartZone.textContent = getHeartRateZone(heartRateBpm, settings.maxHeartRate, settings.restingHeartRate);
+    // The tile is narrow, so only the zone number is shown.
+    elements.heartZone.textContent = getHeartRateZone(heartRateBpm, settings.maxHeartRate, settings.restingHeartRate).split(" · ")[0];
   }
   if (metrics.speedKph !== undefined) {
     const speed = settings.units === "mi" ? metrics.speedKph / 1.609344 : metrics.speedKph;
@@ -301,11 +326,11 @@ function clearSensorMetrics(sensor) {
 
   if (keys.includes("heartRateBpm")) {
     elements.heartRate.textContent = "--";
-    elements.heartZone.textContent = "HR zone";
+    elements.heartZone.textContent = "";
   }
   if (isTrainer) {
     elements.power.textContent = "--";
-    elements.powerZone.textContent = "Power zone";
+    elements.powerZone.textContent = "--";
     elements.speed.textContent = "--";
     elements.cadence.textContent = "--";
     // With a ride loaded, distance and elapsed time come from the ride itself.
@@ -314,11 +339,6 @@ function clearSensorMetrics(sensor) {
       elements.elapsed.textContent = "00:00";
     }
   }
-}
-
-function setRideState(message, active) {
-  elements.rideState.textContent = message;
-  elements.rideIndicator.dataset.active = String(active);
 }
 
 function formatDuration(totalSeconds) {
@@ -345,6 +365,7 @@ function renderStart() {
   elements.startStatus.textContent = !start
     ? "No start point yet."
     : `${sessionStart ? "Start for this session" : "Default start"}: ${start.label}`;
+  elements.startSummary.textContent = start ? `Start: ${start.label}` : "Set a start address";
   elements.startSaveButton.disabled = !sessionStart;
   elements.startForgetButton.disabled = !savedStart;
 }
@@ -474,6 +495,8 @@ function updateDrawControls() {
   elements.routeLoopButton.disabled = !drawing || state.busy || !state.canCloseLoop;
   elements.routeClearButton.disabled = !started;
   elements.routeSaveButton.disabled = state.busy || state.segments === 0;
+  elements.drawTools.hidden = !(drawing || started);
+  elements.routeSaveRow.hidden = state.segments === 0;
   elements.drawStatus.textContent = state.busy
     ? "Finding the road…"
     : drawing ? "Tap the map to add the next point." : "";
@@ -553,40 +576,53 @@ function importGpxFile(event) {
 function renderRouteList() {
   elements.routeList.textContent = "";
   if (routes.length === 0) {
+    editingRoutes = false;
     const item = document.createElement("li");
-    item.className = "compatibility-note";
+    item.className = "empty-row";
     item.textContent = "No saved routes yet. Draw one on the map or import a GPX file.";
     elements.routeList.append(item);
   }
+  elements.routeEditButton.hidden = routes.length === 0;
+  elements.routeEditButton.textContent = editingRoutes ? "Done" : "Edit";
+  elements.routeEditButton.setAttribute("aria-pressed", String(editingRoutes));
 
   for (const route of routes) {
+    const selected = route.id === activeRouteId;
     const item = document.createElement("li");
     item.className = "route-card";
-    item.dataset.active = String(route.id === activeRouteId);
+    item.dataset.active = String(selected);
 
-    const info = document.createElement("div");
+    const info = document.createElement("span");
     info.className = "route-info";
     const name = document.createElement("strong");
     name.textContent = route.name || "Untitled route";
-    const meta = document.createElement("p");
+    const meta = document.createElement("small");
     meta.textContent = `${formatRouteDistance(route.distanceMeters)} · ${Math.round(route.elevationGainMeters)} m ascent`;
     info.append(name, meta);
 
-    const actions = document.createElement("div");
-    actions.className = "route-actions";
     const useButton = document.createElement("button");
     useButton.type = "button";
-    useButton.className = route.id === activeRouteId ? "button button-sim" : "button button-secondary";
-    useButton.textContent = route.id === activeRouteId ? "In use" : "Use route";
-    useButton.addEventListener("click", () => selectRoute(route.id === activeRouteId ? null : route.id));
-    const deleteButton = document.createElement("button");
-    deleteButton.type = "button";
-    deleteButton.className = "button button-danger";
-    deleteButton.textContent = "Delete";
-    deleteButton.addEventListener("click", () => void removeRoute(route));
-    actions.append(useButton, deleteButton);
+    useButton.className = "route-use";
+    useButton.setAttribute("aria-pressed", String(selected));
+    useButton.append(routeThumbnail(route), info);
+    if (selected) {
+      const check = document.createElement("span");
+      check.className = "route-check";
+      check.setAttribute("aria-hidden", "true");
+      check.textContent = "✓";
+      useButton.append(check);
+    }
+    useButton.addEventListener("click", () => selectRoute(selected ? null : route.id));
+    item.append(useButton);
 
-    item.append(info, actions);
+    if (editingRoutes) {
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "link route-delete";
+      deleteButton.textContent = "Delete";
+      deleteButton.addEventListener("click", () => void removeRoute(route));
+      item.append(deleteButton);
+    }
     elements.routeList.append(item);
   }
   updateGradeControls();
@@ -694,20 +730,30 @@ function resetGradeSimulation() {
 
 function updateRouteProgressStatus(ride) {
   const route = activeRoute();
-  const progressText = !route
-    ? "Select a route to follow it during a ride."
-    : !ride || !["in_progress", "paused"].includes(ride.status)
-      ? `${route.name || "Untitled route"} · ${formatRouteDistance(route.distanceMeters)} ready to ride.`
-      : (() => {
-        const state = routeStateAtDistance(route, ride.distanceMeters);
-        const looping = isLoop(route);
-        const done = formatRouteDistance(looping ? state.lapMeters : ride.distanceMeters);
-        const lap = looping ? `Lap ${state.lap} · ` : "";
-        return `${lap}Route progress ${done} / ${formatRouteDistance(route.distanceMeters)} · ${state.gradePercent.toFixed(1)}% grade`;
-      })();
+  let status = "Select a route to follow it during a ride.";
+  let caption = "";
+  let grade = "--";
+  if (route) {
+    const total = formatRouteDistance(route.distanceMeters);
+    const name = route.name || "Untitled route";
+    status = `${name} · ${total} ready to ride.`;
+    caption = `${name} · ${total}`;
+    if (["in_progress", "paused"].includes(ride?.status)) {
+      const state = routeStateAtDistance(route, ride.distanceMeters);
+      const looping = isLoop(route);
+      const done = formatRouteDistance(looping ? state.lapMeters : ride.distanceMeters);
+      const lap = looping ? `Lap ${state.lap} · ` : "";
+      grade = state.gradePercent.toFixed(1);
+      status = `${lap}Route progress ${done} / ${total} · ${grade}% grade`;
+      caption = `${lap}${done} / ${total}`;
+    }
+  }
 
-  elements.gradeStatus.textContent = progressText;
-  elements.routeCardProgress.textContent = progressText;
+  elements.gradeStatus.textContent = status;
+  elements.routeCardProgress.textContent = caption;
+  elements.routeCardProgress.hidden = !route;
+  elements.openRoutesButton.hidden = Boolean(route);
+  elements.grade.textContent = grade;
 }
 
 async function maybeUpdateGrade(ride) {
@@ -750,6 +796,7 @@ function updateResistanceControls() {
     && trainerControlSupported
     && elements.trainerStatus.dataset.state === "connected",
   );
+  elements.ergBar.hidden = !trainerReady;
   const targetPower = Number(elements.targetPowerInput.value);
   const commandDisabled = !trainerReady || targetCommandPending;
   elements.targetPowerDownButton.disabled = commandDisabled || !Number.isInteger(targetPower) || targetPower < 5;
@@ -769,6 +816,7 @@ async function requestTargetPower(watts) {
   try {
     await trainer.setTargetPower(watts);
     elements.targetPowerInput.value = String(watts);
+    elements.targetPowerApplyButton.hidden = true;
     elements.ergStatus.textContent = `Target set to ${watts} W.`;
     if (elements.simulateGradeCheckbox.checked) {
       elements.simulateGradeCheckbox.checked = false;
@@ -840,19 +888,45 @@ function updateRideControls(ride) {
   }
 }
 
-function renderRideSummary(ride) {
-  if (!ride) {
-    elements.rideSummarySection.hidden = true;
-    return;
-  }
+function showHistoryListView() {
+  viewedRide = null;
+  elements.rideSummarySection.hidden = true;
+  elements.historyListView.hidden = false;
+}
 
+async function showHistoryList() {
+  showHistoryListView();
+  try {
+    const rides = await loadRides();
+    renderHistoryList(elements.historyList, rides.filter((ride) => ride.status === "completed"), {
+      routes,
+      formatDuration,
+      formatDistance: formatRouteDistance,
+      onOpen: (ride) => {
+        showRideDetail(ride);
+        window.scrollTo(0, 0);
+      },
+    });
+  } catch (error) {
+    showNotice(`Could not load saved rides: ${error.message}`, "error");
+  }
+}
+
+function showRideDetail(ride) {
+  viewedRide = ride;
+  elements.historyListView.hidden = true;
+  elements.rideSummarySection.hidden = false;
+  renderRideSummary(ride);
+}
+
+function renderRideSummary(ride) {
   const summary = summarizeRide(ride);
-  const startDate = new Date(ride.startedAt);
-  const distance = summary.distanceMeters / 1000;
-  const displayDistance = settings.units === "mi" ? distance / 1.609344 : distance;
-  elements.summaryDate.textContent = `${ride.title || "Indoor ride"} · ${startDate.toLocaleString()}`;
+  elements.summaryTitle.textContent = ride.title || "Indoor ride";
+  elements.summaryDate.textContent = new Date(ride.startedAt).toLocaleString();
+  elements.summaryNotes.textContent = ride.notes;
+  elements.summaryNotes.hidden = !ride.notes;
   elements.summaryDuration.textContent = formatDuration(summary.durationSeconds);
-  elements.summaryDistance.textContent = `${displayDistance.toFixed(2)} ${settings.units}`;
+  elements.summaryDistance.textContent = formatRouteDistance(summary.distanceMeters);
   elements.summaryAveragePower.textContent = summary.averagePowerW === null ? "--" : `${Math.round(summary.averagePowerW)} W`;
   elements.summaryMaxPower.textContent = summary.maxPowerW === null ? "--" : `${summary.maxPowerW} W`;
   elements.summaryAverageHeartRate.textContent = summary.averageHeartRateBpm === null
@@ -863,12 +937,40 @@ function renderRideSummary(ride) {
     : `${Math.round(summary.averageCadenceRpm)} rpm`;
   elements.summaryElevation.textContent = `${Math.round(summary.elevationGainMeters)} m`;
   elements.summaryCalories.textContent = summary.caloriesKcal === null ? "--" : `${summary.caloriesKcal} kcal`;
-  elements.exportTcxButton.disabled = ride.status !== "completed";
-  elements.rideSummarySection.hidden = false;
   // Charts are sized to their container, which has no width on a hidden tab.
-  if (!elements.trainerPanel.hidden) {
+  if (!elements.historyPanel.hidden) {
     renderRideCharts(ride, elements.rideCharts, { units: settings.units });
   }
+}
+
+async function removeViewedRide() {
+  const ride = viewedRide;
+  if (!ride || !window.confirm(`Delete ride "${ride.title || "Indoor ride"}"? This cannot be undone.`)) {
+    return;
+  }
+
+  try {
+    await deleteRide(ride.id);
+    if (latestCompletedRide?.id === ride.id) {
+      latestCompletedRide = null;
+    }
+    if (rideTracker.getRide()?.id === ride.id) {
+      clearDashboardRide();
+    }
+    await showHistoryList();
+  } catch (error) {
+    showNotice(`Could not delete ride: ${error.message}`, "error");
+  }
+}
+
+function clearDashboardRide() {
+  rideTracker.clear();
+  elements.elapsed.textContent = "00:00";
+  elements.distance.textContent = "0.00";
+  elements.calories.textContent = "--";
+  elements.rideTitle.value = "";
+  elements.rideNotes.value = "";
+  updateRideControls(null);
 }
 
 function persistRide(ride) {
@@ -892,7 +994,6 @@ function handleRideUpdate(ride, { reason, persist }) {
   elements.distance.textContent = displayDistance.toFixed(2);
   elements.calories.textContent = estimateCalories(ride.samples) ?? "--";
   updateRideControls(ride);
-  renderRideSummary(ride);
   showRideProgress(routeMap);
   showRideProgress(miniMap);
   void maybeUpdateGrade(ride);
@@ -901,11 +1002,13 @@ function handleRideUpdate(ride, { reason, persist }) {
     elements.rideTitle.value = ride.title;
     elements.rideNotes.value = ride.notes;
   }
-  if (reason === "completed") {
-    latestCompletedRide = ride;
-  }
   if (persist) {
     persistRide(ride);
+  }
+  if (reason === "completed") {
+    latestCompletedRide = ride;
+    activateTab(elements.historyTab);
+    showRideDetail(ride);
   }
 }
 
@@ -972,7 +1075,6 @@ async function discardRecoveredRide() {
       rideTracker.loadCompleted(latestCompletedRide);
     } else {
       updateRideControls(null);
-      renderRideSummary(null);
       elements.rideTitle.value = "";
       elements.rideNotes.value = "";
     }
@@ -1102,7 +1204,6 @@ async function initializeSettings() {
     updateSettingsForm();
     updateUnitLabels();
     renderMetrics(latestMetrics);
-    renderRideSummary(rideTracker.getRide());
   } catch (error) {
     updateSettingsForm();
     updateUnitLabels();
@@ -1126,7 +1227,6 @@ async function saveSettingsFromForm(event) {
     return;
   }
 
-  elements.settingsForm.querySelector('button[type="submit"]').disabled = true;
   elements.settingsStatus.textContent = "Saving…";
   elements.settingsStatus.dataset.state = "saving";
   try {
@@ -1134,7 +1234,6 @@ async function saveSettingsFromForm(event) {
     settings = nextSettings;
     updateUnitLabels();
     renderMetrics(latestMetrics);
-    renderRideSummary(rideTracker.getRide());
     renderRouteList();
     updateRouteProgressStatus(rideTracker.getRide());
     elements.settingsStatus.textContent = "Settings saved.";
@@ -1143,8 +1242,6 @@ async function saveSettingsFromForm(event) {
   } catch (error) {
     elements.settingsStatus.textContent = `Could not save settings: ${error.message}`;
     elements.settingsStatus.dataset.state = "error";
-  } finally {
-    elements.settingsForm.querySelector('button[type="submit"]').disabled = false;
   }
 }
 
@@ -1162,9 +1259,6 @@ async function toggleSensor(sensor) {
     if (sensor === "trainer") {
       lastSentGrade = null;
     }
-    if (!connections.trainer && !connections.heartRate && !connections.simulatorStop) {
-      setRideState("Ready when you are", false);
-    }
     return;
   }
 
@@ -1176,7 +1270,6 @@ async function toggleSensor(sensor) {
   pendingSensorRequest = true;
   setAllSensorButtonsDisabled(true);
   setSensorStatus(sensor, "connecting");
-  setRideState(sensor === "trainer" ? "Connecting to trainer" : "Connecting to heart-rate monitor", false);
   clearNotice();
 
   const onStatus = (state) => {
@@ -1194,26 +1287,17 @@ async function toggleSensor(sensor) {
     }
     if (state === "connected") {
       clearNotice();
-      setRideState(sensor === "trainer" ? "Trainer connected" : "Heart-rate monitor connected", true);
-    } else if (state === "reconnecting") {
-      setRideState("Reconnecting to sensor", true);
     }
   };
   const onError = (message) => showNotice(message, "error");
   const onControlStatus = ({ supported, simulationSupported: nextSimulationSupported, message }) => {
     trainerControlSupported = supported;
     simulationSupported = nextSimulationSupported;
-    elements.ergStatus.textContent = message;
+    // A working ERG row needs no explanation.
+    elements.ergStatus.textContent = supported ? "" : message;
     updateResistanceControls();
   };
-  let hasReceivedData = false;
-  const onData = (metrics) => {
-    renderMetrics(metrics);
-    if (!hasReceivedData) {
-      setRideState("Live data received", true);
-      hasReceivedData = true;
-    }
-  };
+  const onData = renderMetrics;
 
   try {
     connections[connectionKey] = sensor === "trainer"
@@ -1233,9 +1317,6 @@ async function toggleSensor(sensor) {
     } else {
       showNotice(error.message, "error");
     }
-    if (!connections.trainer && !connections.heartRate) {
-      setRideState("Ready when you are", false);
-    }
   } finally {
     pendingSensorRequest = false;
     setAllSensorButtonsDisabled(false);
@@ -1248,7 +1329,6 @@ function stopSimulator(reset = true) {
     connections.simulatorStop = null;
   }
   elements.simulatorButton.setAttribute("aria-pressed", "false");
-  elements.simulatorButton.innerHTML = '<span class="sim-icon" aria-hidden="true">▶</span>Start simulator';
   if (elements.trainerStatus.dataset.state === "simulated") {
     setSensorStatus("trainer", "disconnected");
   }
@@ -1257,7 +1337,6 @@ function stopSimulator(reset = true) {
   }
   if (reset) {
     resetMetrics();
-    setRideState("Ready when you are", false);
   }
 }
 
@@ -1276,13 +1355,11 @@ function toggleSimulator() {
   clearNotice();
   resetMetrics();
   elements.simulatorButton.setAttribute("aria-pressed", "true");
-  elements.simulatorButton.innerHTML = '<span class="sim-icon" aria-hidden="true">■</span>Stop simulator';
-  setRideState("Simulator running", true);
   connections.simulatorStop = startSimulator(renderMetrics);
 }
 
 elements.rideTab.addEventListener("click", () => activateTab(elements.rideTab));
-elements.trainerTab.addEventListener("click", () => activateTab(elements.trainerTab));
+elements.historyTab.addEventListener("click", () => activateTab(elements.historyTab));
 elements.routesTab.addEventListener("click", () => activateTab(elements.routesTab));
 elements.settingsTab.addEventListener("click", () => activateTab(elements.settingsTab));
 elements.appTabs.addEventListener("keydown", handleTabKeydown);
@@ -1294,7 +1371,24 @@ elements.simulatorButton.addEventListener("click", toggleSimulator);
 elements.targetPowerDownButton.addEventListener("click", () => void adjustTargetPower(-5));
 elements.targetPowerUpButton.addEventListener("click", () => void adjustTargetPower(5));
 elements.targetPowerApplyButton.addEventListener("click", () => void applyTargetPowerFromInput());
-elements.settingsForm.addEventListener("submit", (event) => void saveSettingsFromForm(event));
+elements.settingsForm.addEventListener("submit", (event) => event.preventDefault());
+elements.settingsForm.addEventListener("change", (event) => void saveSettingsFromForm(event));
+elements.notice.addEventListener("click", clearNotice);
+elements.historyBackButton.addEventListener("click", () => void showHistoryList());
+elements.deleteRideButton.addEventListener("click", () => void removeViewedRide());
+elements.routeEditButton.addEventListener("click", () => {
+  editingRoutes = !editingRoutes;
+  renderRouteList();
+});
+elements.targetPowerInput.addEventListener("input", () => {
+  elements.targetPowerApplyButton.hidden = false;
+  updateResistanceControls();
+});
+elements.targetPowerInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    void applyTargetPowerFromInput();
+  }
+});
 elements.rideDetailsForm.addEventListener("submit", (event) => void saveRideDetails(event));
 elements.rideStartButton.addEventListener("click", startRide);
 elements.ridePauseButton.addEventListener("click", pauseRide);
@@ -1313,18 +1407,19 @@ elements.startSaveButton.addEventListener("click", () => void saveDefaultStart()
 elements.startForgetButton.addEventListener("click", () => void forgetDefaultStart());
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.exportTcxButton.addEventListener("click", () => {
-  const ride = rideTracker.getRide();
-  if (!ride || ride.status !== "completed") {
-    showNotice("Finish the ride before exporting it.", "error");
-    return;
+  if (viewedRide) {
+    downloadTcx(viewedRide, routes.find((route) => route.id === viewedRide.routeId));
   }
-  downloadTcx(ride, routes.find((route) => route.id === ride.routeId));
 });
 window.addEventListener("resize", () => {
-  if (!elements.trainerPanel.hidden) {
-    renderRideSummary(rideTracker.getRide());
+  if (viewedRide && !elements.historyPanel.hidden) {
+    renderRideSummary(viewedRide);
   }
 });
+// The map gets what the other cards leave, which changes when the ERG row comes and goes.
+if (window.ResizeObserver) {
+  new ResizeObserver(() => miniMap?.refresh()).observe(elements.miniMap);
+}
 document.addEventListener("visibilitychange", () => {
   const ride = rideTracker.getRide();
   if (document.visibilityState === "visible" && ride?.status === "in_progress") {
