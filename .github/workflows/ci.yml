@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: JavaScript syntax
+        run: |
+          status=0
+          for file in js/*.js; do
+            # The .mjs extension makes Node read the file as an ES module.
+            copy="$(mktemp -d)/$(basename "$file" .js).mjs"
+            cp "$file" "$copy"
+            node --check "$copy" || { echo "::error file=$file::Syntax error"; status=1; }
+          done
+          exit $status
+
+      - name: Imported files exist
+        run: |
+          status=0
+          for name in $(grep -hoE "[\"']\./[^\"'?]+\.js" js/*.js | cut -c4- | sort -u); do
+            [ -f "js/$name" ] || { echo "::error::js/$name is imported but does not exist (check upper/lower case)"; status=1; }
+          done
+          for path in $(grep -oE '(src|href)="(js|css)/[^"?]+' index.html | cut -d'"' -f2); do
+            [ -f "$path" ] || { echo "::error file=index.html::$path does not exist (check upper/lower case)"; status=1; }
+          done
+          exit $status
+
+      - name: Version tags match
+        run: |
+          status=0
+          if grep -nE "[\"']\./[^\"'?]+\.js[\"']" js/*.js || grep -nE '(src|href)="(js|css)/[^"?]+"' index.html; then
+            echo "::error::The lines above are missing ?v=N"
+            status=1
+          fi
+          versions=$(grep -hoE '\?v=[0-9]+' index.html js/*.js | sort | uniq -c)
+          echo "$versions"
+          if [ "$(echo "$versions" | wc -l)" -ne 1 ]; then
+            echo "::error::Use the same ?v=N in index.html and every js file"
+            status=1
+          fi
+          exit $status
