@@ -244,6 +244,13 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
       notify("loaded");
     },
 
+    // Forgets a finished ride, for example after it was deleted.
+    clear() {
+      if (ride?.status === "completed") {
+        ride = null;
+      }
+    },
+
     updateDetails({ title, notes }) {
       if (!ride) {
         return;

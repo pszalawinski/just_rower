@@ -1,7 +1,8 @@
-import { summarizeRide } from "./ride.js?v=17";
+import { summarizeRide } from "./ride.js?v=18";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const HEIGHT = 140;
+const CARD_PADDING = 10;
 const MARGIN = { left: 40, right: 10, top: 8, bottom: 22 };
 // Sampling that stops for longer than this leaves a gap in the line.
 const MAX_GAP_SECONDS = 5;
@@ -237,7 +238,8 @@ export function renderRideCharts(ride, container, { units = "km" } = {}) {
     state.selected = null;
   }
 
-  state.width = Math.max(240, Math.round(container.clientWidth) || 320);
+  // The drawing sits inside its card's padding (.ride-chart in style.css).
+  state.width = Math.max(240, Math.round(container.clientWidth - 2 * CARD_PADDING) || 320);
   state.duration = Math.max(1, ride.samples.at(-1)?.elapsedSeconds ?? 0);
   state.bucketSeconds = Math.max(1, state.duration / ((state.width - MARGIN.left - MARGIN.right) / PIXELS_PER_POINT));
 
