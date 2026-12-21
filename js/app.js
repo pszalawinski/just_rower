@@ -341,7 +341,7 @@ async function ensureRouteMap() {
     }
 
     routeMap = createRouteMap(elements.routeMap, {
-      onPointsChange: updateDrawControls,
+      onDrawnPointsChange: updateDrawControls,
       tileApiKey: settings.mapApiKey,
     });
     updateDrawControls();
