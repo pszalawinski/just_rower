@@ -200,8 +200,10 @@
           <div class="route-draw-controls">
             <button class="button button-secondary" id="route-draw-button" type="button" aria-pressed="false" disabled>Draw route</button>
             <button class="button button-secondary" id="route-undo-button" type="button" disabled>Undo point</button>
+            <button class="button button-secondary" id="route-loop-button" type="button" disabled>Close loop</button>
             <button class="button button-secondary" id="route-clear-button" type="button" disabled>Clear drawing</button>
           </div>
+          <span class="draw-status" id="draw-status" role="status" aria-live="polite"></span>
           <div class="route-save-row">
             <label class="setting-field route-name-field">
               <span>Route name</span>
@@ -217,7 +219,7 @@
             </label>
             <span id="gpx-status" role="status" aria-live="polite"></span>
           </div>
-          <p class="compatibility-note">Drawn routes are flat. Import a GPX file with elevation for grade simulation. Routes are saved on this device.</p>
+          <p class="compatibility-note">Drawn routes follow roads and include elevation; tapped points are sent to the BRouter service. Routes are saved on this device.</p>
 
           <div class="route-list-wrap" aria-labelledby="saved-routes-title">
             <h3 id="saved-routes-title">Saved routes</h3>

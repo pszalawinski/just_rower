@@ -921,6 +921,7 @@ h2 {
   cursor: pointer;
 }
 
+#draw-status,
 #gpx-status,
 #grade-status {
   color: var(--text-muted);

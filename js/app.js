@@ -8,6 +8,7 @@ import { buildRoute, routeStateAtDistance } from "./grade.js";
 import { connectHeartRateMonitor } from "./heartrate.js";
 import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js";
 import { createRideTracker, summarizeRide } from "./ride.js";
+import { routeBetween } from "./router.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js";
 import { startSimulator } from "./simulator.js";
 import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js";
@@ -86,7 +87,9 @@ const elements = {
   openRoutesButton: document.querySelector("#open-routes-button"),
   routeDrawButton: document.querySelector("#route-draw-button"),
   routeUndoButton: document.querySelector("#route-undo-button"),
+  routeLoopButton: document.querySelector("#route-loop-button"),
   routeClearButton: document.querySelector("#route-clear-button"),
+  drawStatus: document.querySelector("#draw-status"),
   routeNameInput: document.querySelector("#route-name-input"),
   routeSaveButton: document.querySelector("#route-save-button"),
   gpxInput: document.querySelector("#gpx-input"),
@@ -447,6 +450,8 @@ async function ensureRouteMap() {
 
     routeMap = createRouteMap(elements.routeMap, {
       onDrawnPointsChange: updateDrawControls,
+      onDrawError: (message) => showNotice(`Could not find a road route: ${message}`, "error"),
+      routeSegment: routeBetween,
     });
     updateDrawControls();
     routeMap.setStart(currentStart());
@@ -459,16 +464,20 @@ async function ensureRouteMap() {
   }
 }
 
-function updateDrawControls(drawnCount = null) {
-  const hasMap = Boolean(routeMap);
-  const drawing = hasMap && routeMap.isDrawing();
-  const count = drawnCount ?? (hasMap ? routeMap.getDrawnPoints().length : 0);
-  elements.routeDrawButton.disabled = !hasMap;
+function updateDrawControls() {
+  const drawing = Boolean(routeMap?.isDrawing());
+  const state = routeMap?.getDrawState() ?? { busy: false, hasOrigin: false, segments: 0, canCloseLoop: false };
+  const started = state.busy || state.hasOrigin || state.segments > 0;
+  elements.routeDrawButton.disabled = !routeMap;
   elements.routeDrawButton.setAttribute("aria-pressed", String(drawing));
   elements.routeDrawButton.textContent = drawing ? "Finish drawing" : "Draw route";
-  elements.routeUndoButton.disabled = !drawing || count === 0;
-  elements.routeClearButton.disabled = count === 0;
-  elements.routeSaveButton.disabled = count < 2;
+  elements.routeUndoButton.disabled = !drawing || !started;
+  elements.routeLoopButton.disabled = !drawing || state.busy || !state.canCloseLoop;
+  elements.routeClearButton.disabled = !started;
+  elements.routeSaveButton.disabled = state.busy || state.segments === 0;
+  elements.drawStatus.textContent = state.busy
+    ? "Finding the road…"
+    : drawing ? "Tap the map to add the next point." : "";
 }
 
 function toggleRouteDrawing() {
@@ -489,7 +498,7 @@ function saveDrawnRoute() {
   }
   const points = routeMap.getDrawnPoints();
   if (points.length < 2) {
-    showNotice("Add at least two points before saving a route.", "error");
+    showNotice("Draw at least one road segment before saving a route.", "error");
     return;
   }
 
@@ -1283,6 +1292,7 @@ elements.recoveryResumeButton.addEventListener("click", () => void resumeRecover
 elements.recoveryDiscardButton.addEventListener("click", () => void discardRecoveredRide());
 elements.routeDrawButton.addEventListener("click", toggleRouteDrawing);
 elements.routeUndoButton.addEventListener("click", () => routeMap?.removeLastDrawnPoint());
+elements.routeLoopButton.addEventListener("click", () => routeMap?.closeLoop());
 elements.routeClearButton.addEventListener("click", () => routeMap?.clearDrawn());
 elements.routeSaveButton.addEventListener("click", saveDrawnRoute);
 elements.gpxInput.addEventListener("change", importGpxFile);
