@@ -1,20 +1,21 @@
-import { startAutosave } from "./autosave.js?v=21";
-import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=21";
-import { renderRideCharts } from "./charts.js?v=21";
-import { createTcxFile } from "./export.js?v=21";
-import { connectTrainer } from "./ftms.js?v=21";
-import { searchAddress } from "./geocode.js?v=21";
-import { parseGpx } from "./gpx.js?v=21";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=21";
-import { renderHistoryList, routeThumbnail } from "./history.js?v=21";
-import { connectHeartRateMonitor } from "./heartrate.js?v=21";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=21";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=21";
-import { routeBetween } from "./router.js?v=21";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=21";
-import { startSimulator } from "./simulator.js?v=21";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=21";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=21";
+import { startAutosave } from "./autosave.js?v=22";
+import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=22";
+import { renderRideCharts } from "./charts.js?v=22";
+import { connectClick } from "./click.js?v=22";
+import { createTcxFile } from "./export.js?v=22";
+import { connectTrainer } from "./ftms.js?v=22";
+import { searchAddress } from "./geocode.js?v=22";
+import { parseGpx } from "./gpx.js?v=22";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=22";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=22";
+import { connectHeartRateMonitor } from "./heartrate.js?v=22";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=22";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=22";
+import { routeBetween } from "./router.js?v=22";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=22";
+import { startSimulator } from "./simulator.js?v=22";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=22";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=22";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -70,6 +71,11 @@ const elements = {
   rideCharts: document.querySelector("#ride-charts"),
   settingsForm: document.querySelector("#settings-form"),
   backupButton: document.querySelector("#backup-button"),
+  clickConnectButton: document.querySelector("#click-connect-button"),
+  clickHandshakeButton: document.querySelector("#click-handshake-button"),
+  clickCopyButton: document.querySelector("#click-copy-button"),
+  clickLog: document.querySelector("#click-log"),
+  clickChip: document.querySelector("#click-chip"),
   restoreButton: document.querySelector("#restore-button"),
   restoreInput: document.querySelector("#restore-input"),
   backupStatus: document.querySelector("#backup-status"),
@@ -932,6 +938,68 @@ async function backUp() {
   }
 }
 
+let clickConnection = null;
+let clickStartedAt = 0;
+const clickLines = [];
+
+function setClickState(state) {
+  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Not connected" };
+  elements.clickChip.dataset.state = state;
+  elements.clickChip.querySelector(".chip-status").textContent = labels[state];
+  elements.clickConnectButton.textContent = state === "connected" ? "Disconnect Click" : "Connect Click";
+  elements.clickHandshakeButton.disabled = state !== "connected";
+  if (state === "disconnected") {
+    clickConnection = null;
+  }
+}
+
+function logClick({ kind, text, state }) {
+  if (kind === "state") {
+    setClickState(state);
+    return;
+  }
+  const seconds = ((Date.now() - clickStartedAt) / 1000).toFixed(1).padStart(5);
+  clickLines.push(`${seconds}s ${kind === "data" ? "<" : "-"} ${text}`);
+  clickLines.splice(0, Math.max(0, clickLines.length - 300));
+  elements.clickLog.textContent = clickLines.join("\n");
+  elements.clickLog.scrollTop = elements.clickLog.scrollHeight;
+}
+
+async function toggleClick() {
+  if (elements.clickChip.dataset.state === "connecting") {
+    return;
+  }
+  if (clickConnection) {
+    clickConnection.disconnect();
+    setClickState("disconnected");
+    return;
+  }
+  clickStartedAt = Date.now();
+  clickLines.length = 0;
+  elements.clickConnectButton.disabled = true;
+  setClickState("connecting");
+  try {
+    clickConnection = await connectClick(logClick);
+    setClickState("connected");
+  } catch (error) {
+    setClickState("disconnected");
+    if (error.name !== "NotFoundError") {
+      logClick({ kind: "info", text: `Failed: ${error.message}` });
+    }
+  } finally {
+    elements.clickConnectButton.disabled = false;
+  }
+}
+
+async function copyClickLog() {
+  try {
+    await navigator.clipboard.writeText(clickLines.join("\n"));
+    showNotice("Log copied.");
+  } catch (error) {
+    showNotice(`Could not copy: ${error.message}`, "error");
+  }
+}
+
 const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 async function restoreFromFile(event) {
@@ -1536,6 +1604,13 @@ elements.startForm.addEventListener("submit", (event) => void findStartAddress(e
 elements.startSaveButton.addEventListener("click", () => void saveDefaultStart());
 elements.startForgetButton.addEventListener("click", () => void forgetDefaultStart());
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
+elements.clickConnectButton.addEventListener("click", () => void toggleClick());
+elements.clickChip.addEventListener("click", () => void toggleClick());
+elements.clickHandshakeButton.addEventListener("click", () => {
+  // Some Zwift controllers want extra bytes after "RideOn"; the first reply tells us which.
+  clickConnection?.handshake([0x01, 0x02]).catch((error) => logClick({ kind: "info", text: `Failed: ${error.message}` }));
+});
+elements.clickCopyButton.addEventListener("click", () => void copyClickLog());
 elements.exportTcxButton.addEventListener("click", () => {
   if (viewedRide) {
     // Built before any await, so the share sheet still counts the tap.

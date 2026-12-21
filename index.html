@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#000000">
     <title>just_rower | Indoor ride</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c5f36b'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='%2317200f'%3Ejr%3C/text%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/style.css?v=21">
-    <script type="module" src="js/app.js?v=21"></script>
+    <link rel="stylesheet" href="css/style.css?v=22">
+    <script type="module" src="js/app.js?v=22"></script>
   </head>
   <body data-panel="ride">
     <main class="app-shell">
@@ -33,6 +33,11 @@
           <button class="sensor-chip" type="button" data-sensor-toggle="heartRate" data-state="disconnected">
             <span class="chip-dot" aria-hidden="true"></span>
             <span class="chip-name">Heart rate</span>
+            <span class="chip-status sr-only">Not connected</span>
+          </button>
+          <button class="sensor-chip" type="button" id="click-chip" data-state="disconnected">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <span class="chip-name">Click</span>
             <span class="chip-status sr-only">Not connected</span>
           </button>
           <div class="clock">
@@ -251,6 +256,14 @@
         <input id="restore-input" type="file" accept=".json,application/json" hidden>
         <p class="footnote" id="backup-status" role="status" aria-live="polite"></p>
         <p class="footnote">A backup holds your finished rides, routes and settings, including your start address. It is not encrypted, so keep it private, for example in iCloud Drive.</p>
+
+        <h2 class="group-title">Zwift Click (experiment)</h2>
+        <div class="card list">
+          <button class="row action-row" id="click-connect-button" type="button">Connect Click</button>
+          <button class="row action-row" id="click-handshake-button" type="button" disabled>Send handshake again</button>
+          <button class="row action-row" id="click-copy-button" type="button">Copy log</button>
+        </div>
+        <pre class="click-log" id="click-log" aria-live="polite">Close Zwift and its Companion app first. Connect, then press the Click's buttons and send me the log. Nothing is controlled yet.</pre>
 
         <h2 class="group-title">Developer</h2>
         <div class="card list">
