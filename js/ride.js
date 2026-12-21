@@ -13,6 +13,27 @@ function average(samples, key) {
   return values.reduce((total, value) => total + value, 0) / values.length;
 }
 
+// A sample normally covers one second. After a longer pause in sampling (the
+// phone slept) only a few seconds are credited, so no work is made up.
+const MAX_SAMPLE_GAP_SECONDS = 5;
+
+// Work at the pedals in kJ is close to the kcal burned, because the body is only
+// about 20-25% efficient and 1 kcal is 4.2 kJ.
+export function estimateCalories(samples) {
+  let joules = 0;
+  let previousElapsed = 0;
+  let hasPower = false;
+  for (const sample of samples) {
+    const seconds = Math.min(MAX_SAMPLE_GAP_SECONDS, sample.elapsedSeconds - previousElapsed);
+    previousElapsed = sample.elapsedSeconds;
+    if (Number.isFinite(sample.powerW)) {
+      hasPower = true;
+      joules += Math.max(0, sample.powerW) * seconds;
+    }
+  }
+  return hasPower ? Math.round(joules / 1000) : null;
+}
+
 export function summarizeRide(ride) {
   const powers = ride.samples.map((sample) => sample.powerW).filter(Number.isFinite);
   const maxPowerW = powers.reduce((maximum, power) => Math.max(maximum, power), -Infinity);
@@ -34,6 +55,7 @@ export function summarizeRide(ride) {
     averageHeartRateBpm: average(ride.samples, "heartRateBpm"),
     averageCadenceRpm: average(ride.samples, "cadenceRpm"),
     elevationGainMeters,
+    caloriesKcal: estimateCalories(ride.samples),
   };
 }
 

@@ -1,18 +1,18 @@
-import { startAutosave } from "./autosave.js?v=14";
-import { renderRideCharts } from "./charts.js?v=14";
-import { downloadTcx } from "./export.js?v=14";
-import { connectTrainer } from "./ftms.js?v=14";
-import { searchAddress } from "./geocode.js?v=14";
-import { parseGpx } from "./gpx.js?v=14";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=14";
-import { connectHeartRateMonitor } from "./heartrate.js?v=14";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=14";
-import { createRideTracker, summarizeRide } from "./ride.js?v=14";
-import { routeBetween } from "./router.js?v=14";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=14";
-import { startSimulator } from "./simulator.js?v=14";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=14";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=14";
+import { startAutosave } from "./autosave.js?v=15";
+import { renderRideCharts } from "./charts.js?v=15";
+import { downloadTcx } from "./export.js?v=15";
+import { connectTrainer } from "./ftms.js?v=15";
+import { searchAddress } from "./geocode.js?v=15";
+import { parseGpx } from "./gpx.js?v=15";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=15";
+import { connectHeartRateMonitor } from "./heartrate.js?v=15";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=15";
+import { createRideTracker, summarizeRide } from "./ride.js?v=15";
+import { routeBetween } from "./router.js?v=15";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=15";
+import { startSimulator } from "./simulator.js?v=15";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=15";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=15";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -58,6 +58,7 @@ const elements = {
   summaryAverageHeartRate: document.querySelector("#summary-average-hr"),
   summaryCadence: document.querySelector("#summary-cadence"),
   summaryElevation: document.querySelector("#summary-elevation"),
+  summaryCalories: document.querySelector("#summary-calories"),
   exportTcxButton: document.querySelector("#export-tcx-button"),
   powerChart: document.querySelector("#power-chart"),
   heartRateChart: document.querySelector("#heart-rate-chart"),
@@ -858,6 +859,7 @@ function renderRideSummary(ride) {
     ? "--"
     : `${Math.round(summary.averageCadenceRpm)} rpm`;
   elements.summaryElevation.textContent = `${Math.round(summary.elevationGainMeters)} m`;
+  elements.summaryCalories.textContent = summary.caloriesKcal === null ? "--" : `${summary.caloriesKcal} kcal`;
   elements.exportTcxButton.disabled = ride.status !== "completed";
   renderRideCharts(ride, elements.powerChart, elements.heartRateChart);
   elements.rideSummarySection.hidden = false;
