@@ -58,6 +58,8 @@ export async function loadLeaflet() {
   return loadLeaflet.pending;
 }
 
+const START_ZOOM = 14;
+const START_STYLE = { color: "#ffffff", weight: 3, radius: 7, fillColor: "#101412", fillOpacity: 1 };
 const ROUTE_LINE_STYLE = { color: "#c5f36b", weight: 3, opacity: 0.9 };
 const DRAWN_LINE_STYLE = { color: "#f1c879", weight: 2, opacity: 0.85, dashArray: "6 6" };
 const DRAWN_POINT_STYLE = { color: "#f1c879", radius: 5, weight: 2, fillOpacity: 0.9 };
@@ -88,6 +90,29 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, prev
   let drawing = false;
   let drawnPoints = [];
   let drawnLayer = null;
+  let startPoint = null;
+  let startMarker = null;
+
+  function centerOnStart() {
+    if (startPoint) {
+      map.setView([startPoint.lat, startPoint.lng], START_ZOOM, { animate: false });
+    }
+  }
+
+  function setStart(point, { recenter = false } = {}) {
+    startPoint = point;
+    if (startMarker) {
+      map.removeLayer(startMarker);
+      startMarker = null;
+    }
+    if (!point) {
+      return;
+    }
+    startMarker = L.circleMarker([point.lat, point.lng], START_STYLE).addTo(map);
+    if (recenter || !routeLayer) {
+      centerOnStart();
+    }
+  }
 
   function refreshDrawnLayer() {
     if (drawnLayer) {
@@ -121,6 +146,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, prev
     }
     setProgress(null);
     if (!route) {
+      centerOnStart();
       return;
     }
     map.invalidateSize();
@@ -169,6 +195,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, prev
   return {
     displayRoute,
     setProgress,
+    setStart,
     beginDraw() {
       drawing = true;
       container.style.cursor = "crosshair";

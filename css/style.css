@@ -855,6 +855,48 @@ h2 {
   font-family: inherit;
 }
 
+.start-form,
+.start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.start-actions {
+  align-items: center;
+}
+
+.start-field {
+  flex: 1;
+  min-width: 180px;
+}
+
+.start-results {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.start-results:empty {
+  display: none;
+}
+
+.start-results button {
+  width: 100%;
+  height: auto;
+  padding-block: 8px;
+  text-align: left;
+}
+
+#start-status {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 .route-draw-controls,
 .route-import-row,
 .route-save-row {

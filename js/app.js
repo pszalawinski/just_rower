@@ -2,6 +2,7 @@ import { startAutosave } from "./autosave.js";
 import { renderRideCharts } from "./charts.js";
 import { downloadTcx } from "./export.js";
 import { connectTrainer } from "./ftms.js";
+import { searchAddress } from "./geocode.js";
 import { parseGpx } from "./gpx.js";
 import { buildRoute, routeStateAtDistance } from "./grade.js";
 import { connectHeartRateMonitor } from "./heartrate.js";
@@ -71,6 +72,13 @@ const elements = {
   distance: document.querySelector("#distance-value"),
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
+  startForm: document.querySelector("#start-form"),
+  startAddressInput: document.querySelector("#start-address-input"),
+  startSearchButton: document.querySelector("#start-search-button"),
+  startResults: document.querySelector("#start-results"),
+  startSaveButton: document.querySelector("#start-save-button"),
+  startForgetButton: document.querySelector("#start-forget-button"),
+  startStatus: document.querySelector("#start-status"),
   routeMap: document.querySelector("#route-map"),
   miniMap: document.querySelector("#mini-map"),
   routeCardSection: document.querySelector("#route-card-section"),
@@ -104,6 +112,8 @@ let targetCommandPending = false;
 let wakeLockSentinel = null;
 let wakeLockNoticeShown = false;
 let routes = [];
+let savedStart = null;
+let sessionStart = null;
 let activeRouteId = null;
 let routeMap = null;
 let routeMapLoading = false;
@@ -321,6 +331,97 @@ function formatRouteDistance(meters) {
   return `${displayDistance.toFixed(2)} ${settings.units}`;
 }
 
+// A start picked but not saved applies to this session only.
+function currentStart() {
+  return sessionStart ?? savedStart;
+}
+
+function renderStart() {
+  const start = currentStart();
+  elements.startStatus.textContent = !start
+    ? "No start point yet."
+    : `${sessionStart ? "Start for this session" : "Default start"}: ${start.label}`;
+  elements.startSaveButton.disabled = !sessionStart;
+  elements.startForgetButton.disabled = !savedStart;
+}
+
+function applyStart(options) {
+  routeMap?.setStart(currentStart(), options);
+  miniMap?.setStart(currentStart(), options);
+  renderStart();
+}
+
+async function findStartAddress(event) {
+  event.preventDefault();
+  const query = elements.startAddressInput.value.trim();
+  if (!query) {
+    return;
+  }
+
+  elements.startSearchButton.disabled = true;
+  elements.startResults.textContent = "";
+  elements.startStatus.textContent = "Searching…";
+  try {
+    const results = await searchAddress(query);
+    for (const result of results) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-secondary";
+      button.textContent = result.label;
+      button.addEventListener("click", () => {
+        sessionStart = result;
+        elements.startResults.textContent = "";
+        applyStart({ recenter: true });
+      });
+      const item = document.createElement("li");
+      item.append(button);
+      elements.startResults.append(item);
+    }
+    elements.startStatus.textContent = results.length
+      ? "Choose your start point."
+      : "No matching address found.";
+  } catch (error) {
+    elements.startStatus.textContent = `Could not search: ${error.message}`;
+  } finally {
+    elements.startSearchButton.disabled = false;
+  }
+}
+
+async function saveDefaultStart() {
+  const start = sessionStart;
+  if (!start) {
+    return;
+  }
+
+  try {
+    await saveSetting("start-point", start);
+    savedStart = start;
+    sessionStart = null;
+    renderStart();
+  } catch (error) {
+    showNotice(`Could not save the start point: ${error.message}`, "error");
+  }
+}
+
+async function forgetDefaultStart() {
+  try {
+    await saveSetting("start-point", null);
+    savedStart = null;
+    applyStart();
+  } catch (error) {
+    showNotice(`Could not forget the start point: ${error.message}`, "error");
+  }
+}
+
+async function initializeStart() {
+  try {
+    savedStart = (await getSetting("start-point")) ?? null;
+    applyStart();
+  } catch (error) {
+    showNotice(`Could not load the start point: ${error.message}`, "error");
+  }
+}
+
 async function ensureRouteMap() {
   if (routeMap) {
     routeMap.refresh();
@@ -348,6 +449,7 @@ async function ensureRouteMap() {
       onDrawnPointsChange: updateDrawControls,
     });
     updateDrawControls();
+    routeMap.setStart(currentStart());
     const route = activeRoute();
     if (route) {
       routeMap.displayRoute(route);
@@ -513,6 +615,7 @@ async function ensureMiniMap() {
       showMapUnavailable(elements.miniMap);
       return;
     }
+    miniMap.setStart(currentStart());
   }
   const route = activeRoute();
   if (route) {
@@ -1183,6 +1286,9 @@ elements.routeUndoButton.addEventListener("click", () => routeMap?.removeLastDra
 elements.routeClearButton.addEventListener("click", () => routeMap?.clearDrawn());
 elements.routeSaveButton.addEventListener("click", saveDrawnRoute);
 elements.gpxInput.addEventListener("change", importGpxFile);
+elements.startForm.addEventListener("submit", (event) => void findStartAddress(event));
+elements.startSaveButton.addEventListener("click", () => void saveDefaultStart());
+elements.startForgetButton.addEventListener("click", () => void forgetDefaultStart());
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.exportTcxButton.addEventListener("click", () => {
   const ride = rideTracker.getRide();
@@ -1211,6 +1317,7 @@ startAutosave(
 );
 void initializeSettings();
 void initializeRides();
+void initializeStart();
 
 async function initializeRoutes() {
   try {

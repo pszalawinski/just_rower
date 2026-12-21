@@ -180,6 +180,21 @@
             <span class="connection-hint">Draw, import GPX, or pick a saved route</span>
           </div>
 
+          <form class="start-form" id="start-form">
+            <label class="setting-field start-field">
+              <span>Start address</span>
+              <input id="start-address-input" type="search" maxlength="200" placeholder="Street or landmark, city" autocomplete="off">
+            </label>
+            <button class="button button-secondary" id="start-search-button" type="submit">Find</button>
+          </form>
+          <ul class="start-results" id="start-results"></ul>
+          <div class="start-actions">
+            <button class="button button-sim" id="start-save-button" type="button" disabled>Save as default start</button>
+            <button class="button button-secondary" id="start-forget-button" type="button" disabled>Forget</button>
+            <span id="start-status" role="status" aria-live="polite">No start point yet.</span>
+          </div>
+          <p class="compatibility-note">The start point is saved on this device. Searches are sent to OpenStreetMap, so use a nearby street or landmark rather than your exact home address.</p>
+
           <div class="route-map" id="route-map"></div>
 
           <div class="route-draw-controls">
