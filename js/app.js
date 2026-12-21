@@ -73,6 +73,7 @@ const elements = {
   backupButton: document.querySelector("#backup-button"),
   clickConnectButton: document.querySelector("#click-connect-button"),
   clickHandshakeButton: document.querySelector("#click-handshake-button"),
+  clickDisconnectButton: document.querySelector("#click-disconnect-button"),
   clickCopyButton: document.querySelector("#click-copy-button"),
   clickLog: document.querySelector("#click-log"),
   clickChip: document.querySelector("#click-chip"),
@@ -938,57 +939,87 @@ async function backUp() {
   }
 }
 
-let clickConnection = null;
+// Zwift Ride has a left and a right controller, each its own Bluetooth device.
+const clickConnections = [];
+let clickConnecting = false;
 let clickStartedAt = 0;
 const clickLines = [];
+const clickLastKey = new Map();
 
-function setClickState(state) {
-  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Not connected" };
+function updateClickState() {
+  const count = clickConnections.length;
+  const state = clickConnecting ? "connecting" : count ? "connected" : "disconnected";
   elements.clickChip.dataset.state = state;
-  elements.clickChip.querySelector(".chip-status").textContent = labels[state];
-  elements.clickConnectButton.textContent = state === "connected" ? "Disconnect Click" : "Connect Click";
-  elements.clickHandshakeButton.disabled = state !== "connected";
-  if (state === "disconnected") {
-    clickConnection = null;
-  }
+  elements.clickChip.querySelector(".chip-status").textContent = state === "connected"
+    ? `${count} connected`
+    : state === "connecting" ? "Connecting" : "Not connected";
+  elements.clickConnectButton.disabled = clickConnecting || count >= 2;
+  elements.clickConnectButton.textContent = count ? "Connect the other controller" : "Connect a controller";
+  elements.clickDisconnectButton.disabled = !count;
+  elements.clickHandshakeButton.disabled = !count;
 }
 
-function logClick({ kind, text, state }) {
-  if (kind === "state") {
-    setClickState(state);
-    return;
+function logClick({ kind, text, key }, source = "") {
+  const tag = source ? `${source} ` : "";
+  if (kind === "data") {
+    // A held button repeats the same message; only changes are interesting.
+    if (clickLastKey.get(source) === key) {
+      return;
+    }
+    clickLastKey.set(source, key);
   }
   const seconds = ((Date.now() - clickStartedAt) / 1000).toFixed(1).padStart(5);
-  clickLines.push(`${seconds}s ${kind === "data" ? "<" : "-"} ${text}`);
+  clickLines.push(`${seconds}s ${tag}${kind === "data" ? "<" : "-"} ${text}`);
   clickLines.splice(0, Math.max(0, clickLines.length - 300));
   elements.clickLog.textContent = clickLines.join("\n");
   elements.clickLog.scrollTop = elements.clickLog.scrollHeight;
 }
 
-async function toggleClick() {
-  if (elements.clickChip.dataset.state === "connecting") {
+async function connectAnotherClick() {
+  if (clickConnecting || clickConnections.length >= 2) {
     return;
   }
-  if (clickConnection) {
-    clickConnection.disconnect();
-    setClickState("disconnected");
-    return;
+  if (!clickConnections.length) {
+    clickStartedAt = Date.now();
+    clickLines.length = 0;
+    clickLastKey.clear();
   }
-  clickStartedAt = Date.now();
-  clickLines.length = 0;
-  elements.clickConnectButton.disabled = true;
-  setClickState("connecting");
+  const source = `#${clickConnections.length + 1}`;
+  clickConnecting = true;
+  updateClickState();
+  let connection = null;
   try {
-    clickConnection = await connectClick(logClick);
-    setClickState("connected");
+    connection = await connectClick((event) => {
+      if (event.kind === "state") {
+        if (event.state === "disconnected") {
+          const index = clickConnections.indexOf(connection);
+          if (index >= 0) {
+            clickConnections.splice(index, 1);
+          }
+          updateClickState();
+        }
+        return;
+      }
+      logClick(event, source);
+    });
+    clickConnections.push(connection);
+    logClick({ kind: "info", text: `${connection.name} is ${source}` }, source);
   } catch (error) {
-    setClickState("disconnected");
     if (error.name !== "NotFoundError") {
-      logClick({ kind: "info", text: `Failed: ${error.message}` });
+      logClick({ kind: "info", text: `Failed: ${error.message}` }, source);
     }
   } finally {
-    elements.clickConnectButton.disabled = false;
+    clickConnecting = false;
+    updateClickState();
   }
+}
+
+function disconnectClicks() {
+  for (const connection of [...clickConnections]) {
+    connection.disconnect();
+  }
+  clickConnections.length = 0;
+  updateClickState();
 }
 
 async function copyClickLog() {
@@ -1604,11 +1635,13 @@ elements.startForm.addEventListener("submit", (event) => void findStartAddress(e
 elements.startSaveButton.addEventListener("click", () => void saveDefaultStart());
 elements.startForgetButton.addEventListener("click", () => void forgetDefaultStart());
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
-elements.clickConnectButton.addEventListener("click", () => void toggleClick());
-elements.clickChip.addEventListener("click", () => void toggleClick());
+elements.clickConnectButton.addEventListener("click", () => void connectAnotherClick());
+elements.clickDisconnectButton.addEventListener("click", disconnectClicks);
+elements.clickChip.addEventListener("click", () => (clickConnections.length ? disconnectClicks() : void connectAnotherClick()));
 elements.clickHandshakeButton.addEventListener("click", () => {
   // Some Zwift controllers want extra bytes after "RideOn"; the first reply tells us which.
-  clickConnection?.handshake([0x01, 0x02]).catch((error) => logClick({ kind: "info", text: `Failed: ${error.message}` }));
+  clickConnections.forEach((connection) => connection.handshake([0x01, 0x02])
+    .catch((error) => logClick({ kind: "info", text: `Failed: ${error.message}` })));
 });
 elements.clickCopyButton.addEventListener("click", () => void copyClickLog());
 elements.exportTcxButton.addEventListener("click", () => {

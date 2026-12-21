@@ -18,14 +18,60 @@ export function toHex(view) {
     .join(" ");
 }
 
+const PROPERTY_NAMES = ["read", "write", "writeWithoutResponse", "notify", "indicate"];
+
+// The properties object keeps its flags on the prototype, so Object.entries finds none.
 function propertyList(characteristic) {
-  return Object.entries(characteristic.properties ?? {})
-    .filter(([, enabled]) => enabled)
-    .map(([name]) => name)
-    .join(", ");
+  return PROPERTY_NAMES.filter((name) => characteristic.properties?.[name]).join(", ");
 }
 
-// onEvent gets { kind: "info" | "data", text } or { kind: "state", state }.
+function readVarint(bytes, start) {
+  let value = 0;
+  for (let index = start, shift = 0; index < bytes.length; index += 1, shift += 7) {
+    value += (bytes[index] & 0x7f) * 2 ** shift;
+    if (!(bytes[index] & 0x80)) {
+      return { value, next: index + 1 };
+    }
+  }
+  return null;
+}
+
+// Message 0x23 is a protobuf: field 1 is a 32-bit button mask where a 0 bit means pressed,
+// and each 0x1a field after it is an analog input (index, value). The meaning of each bit
+// is not known yet; this only reports which ones changed.
+// Returns null for the keep-alive messages (0x15 and 0x19), or { key, text }.
+export function describeMessage(bytes) {
+  if (bytes[0] === 0x15 || bytes[0] === 0x19) {
+    return null;
+  }
+  if (bytes[0] !== 0x23 || bytes[1] !== 0x08) {
+    return { key: bytes.join(","), text: "" };
+  }
+  const mask = readVarint(bytes, 2);
+  if (!mask) {
+    return { key: bytes.join(","), text: "" };
+  }
+  const down = [];
+  for (let bit = 0; bit < 32; bit += 1) {
+    if (Math.floor(mask.value / 2 ** bit) % 2 === 0) {
+      down.push(bit);
+    }
+  }
+  const analog = [];
+  for (let index = mask.next; index < bytes.length && bytes[index] === 0x1a;) {
+    const end = index + 2 + bytes[index + 1];
+    const axis = readVarint(bytes, index + 3);
+    const value = axis && bytes[axis.next] === 0x10 ? readVarint(bytes, axis.next + 1) : null;
+    if (axis && value && value.value !== 0) {
+      analog.push(`axis ${axis.value}=${value.value}`);
+    }
+    index = end;
+  }
+  const parts = [down.length ? `buttons down: bit ${down.join(", ")}` : "buttons released", ...analog];
+  return { key: parts.join("|"), text: parts.join("; ") };
+}
+
+// onEvent gets { kind: "info" | "data", text, key } (key repeats while nothing changes) or { kind: "state", state }.
 export async function connectClick(onEvent) {
   const device = await navigator.bluetooth.requestDevice({
     acceptAllDevices: true,
@@ -49,7 +95,11 @@ export async function connectClick(onEvent) {
     }
     if (characteristic.properties?.notify || characteristic.properties?.indicate) {
       characteristic.addEventListener("characteristicvaluechanged", (event) => {
-        onEvent({ kind: "data", text: `${name} ${toHex(event.target.value)}` });
+        const bytes = [...new Uint8Array(event.target.value.buffer, event.target.value.byteOffset, event.target.value.byteLength)];
+        const described = name === "async" ? describeMessage(bytes) : { key: bytes.join(","), text: "" };
+        if (described) {
+          onEvent({ kind: "data", key: described.key, text: `${name} ${toHex(event.target.value)}${described.text ? `  = ${described.text}` : ""}` });
+        }
       });
       try {
         await characteristic.startNotifications();
@@ -75,6 +125,7 @@ export async function connectClick(onEvent) {
   await handshake();
   onEvent({ kind: "state", state: "connected" });
   return {
+    name: device.name || "unnamed device",
     handshake,
     disconnect: () => device.gatt.disconnect(),
   };
