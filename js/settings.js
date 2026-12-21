@@ -1,4 +1,4 @@
-import { getSetting, saveSetting } from "./storage.js?v=18";
+import { getSetting, saveSetting } from "./storage.js?v=19";
 
 const SETTINGS_KEY = "profile";
 
@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   maxHeartRate: 190,
   restingHeartRate: 60,
   units: "km",
+  autoPause: true,
 });
 
 export async function loadSettings() {
@@ -23,7 +24,7 @@ export async function saveSettings(settings) {
 }
 
 export function validateSettings(settings) {
-  const { ftp, maxHeartRate, restingHeartRate, units } = settings;
+  const { ftp, maxHeartRate, restingHeartRate, units, autoPause } = settings;
   if (!Number.isInteger(ftp) || ftp < 50 || ftp > 1000) {
     return "FTP must be a whole number from 50 to 1000 watts.";
   }
@@ -38,6 +39,9 @@ export function validateSettings(settings) {
   }
   if (units !== "km" && units !== "mi") {
     return "Choose kilometers or miles for distance units.";
+  }
+  if (typeof autoPause !== "boolean") {
+    return "Auto-pause must be on or off.";
   }
   return null;
 }
