@@ -1,18 +1,18 @@
-import { startAutosave } from "./autosave.js?v=16";
-import { renderRideCharts } from "./charts.js?v=16";
-import { downloadTcx } from "./export.js?v=16";
-import { connectTrainer } from "./ftms.js?v=16";
-import { searchAddress } from "./geocode.js?v=16";
-import { parseGpx } from "./gpx.js?v=16";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=16";
-import { connectHeartRateMonitor } from "./heartrate.js?v=16";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=16";
-import { createRideTracker, summarizeRide } from "./ride.js?v=16";
-import { routeBetween } from "./router.js?v=16";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=16";
-import { startSimulator } from "./simulator.js?v=16";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=16";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=16";
+import { startAutosave } from "./autosave.js?v=17";
+import { renderRideCharts } from "./charts.js?v=17";
+import { downloadTcx } from "./export.js?v=17";
+import { connectTrainer } from "./ftms.js?v=17";
+import { searchAddress } from "./geocode.js?v=17";
+import { parseGpx } from "./gpx.js?v=17";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=17";
+import { connectHeartRateMonitor } from "./heartrate.js?v=17";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=17";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=17";
+import { routeBetween } from "./router.js?v=17";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=17";
+import { startSimulator } from "./simulator.js?v=17";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=17";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=17";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -73,6 +73,7 @@ const elements = {
   distance: document.querySelector("#distance-value"),
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
+  calories: document.querySelector("#calories-value"),
   startForm: document.querySelector("#start-form"),
   startAddressInput: document.querySelector("#start-address-input"),
   startSearchButton: document.querySelector("#start-search-button"),
@@ -889,6 +890,7 @@ function handleRideUpdate(ride, { reason, persist }) {
   const distance = ride.distanceMeters / 1000;
   const displayDistance = settings.units === "mi" ? distance / 1.609344 : distance;
   elements.distance.textContent = displayDistance.toFixed(2);
+  elements.calories.textContent = estimateCalories(ride.samples) ?? "--";
   updateRideControls(ride);
   renderRideSummary(ride);
   showRideProgress(routeMap);
