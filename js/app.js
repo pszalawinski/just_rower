@@ -1,18 +1,18 @@
-import { startAutosave } from "./autosave.js";
-import { renderRideCharts } from "./charts.js";
-import { downloadTcx } from "./export.js";
-import { connectTrainer } from "./ftms.js";
-import { searchAddress } from "./geocode.js";
-import { parseGpx } from "./gpx.js";
-import { buildRoute, routeStateAtDistance } from "./grade.js";
-import { connectHeartRateMonitor } from "./heartrate.js";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js";
-import { createRideTracker, summarizeRide } from "./ride.js";
-import { routeBetween } from "./router.js";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js";
-import { startSimulator } from "./simulator.js";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js";
-import { getHeartRateZone, getPowerZone } from "./zones.js";
+import { startAutosave } from "./autosave.js?v=13";
+import { renderRideCharts } from "./charts.js?v=13";
+import { downloadTcx } from "./export.js?v=13";
+import { connectTrainer } from "./ftms.js?v=13";
+import { searchAddress } from "./geocode.js?v=13";
+import { parseGpx } from "./gpx.js?v=13";
+import { buildRoute, routeStateAtDistance } from "./grade.js?v=13";
+import { connectHeartRateMonitor } from "./heartrate.js?v=13";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=13";
+import { createRideTracker, summarizeRide } from "./ride.js?v=13";
+import { routeBetween } from "./router.js?v=13";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=13";
+import { startSimulator } from "./simulator.js?v=13";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=13";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=13";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
