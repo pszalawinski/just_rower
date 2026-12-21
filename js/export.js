@@ -1,5 +1,5 @@
-import { routeStateAtDistance } from "./grade.js?v=16";
-import { estimateCalories } from "./ride.js?v=16";
+import { routeStateAtDistance } from "./grade.js?v=17";
+import { estimateCalories } from "./ride.js?v=17";
 
 function escapeXml(value) {
   return String(value)
