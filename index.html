@@ -7,7 +7,7 @@
     <title>just_rower | Indoor ride</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c5f36b'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='%2317200f'%3Ejr%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/style.css">
-    <script type="module" src="js/app.js?v=11"></script>
+    <script type="module" src="js/app.js?v=12"></script>
   </head>
   <body data-panel="ride">
     <main class="app-shell">
@@ -180,13 +180,30 @@
             <span class="connection-hint">Draw, import GPX, or pick a saved route</span>
           </div>
 
+          <form class="start-form" id="start-form">
+            <label class="setting-field start-field">
+              <span>Start address</span>
+              <input id="start-address-input" type="search" maxlength="200" placeholder="Street or landmark, city" autocomplete="off">
+            </label>
+            <button class="button button-secondary" id="start-search-button" type="submit">Find</button>
+          </form>
+          <ul class="start-results" id="start-results"></ul>
+          <div class="start-actions">
+            <button class="button button-sim" id="start-save-button" type="button" disabled>Save as default start</button>
+            <button class="button button-secondary" id="start-forget-button" type="button" disabled>Forget</button>
+            <span id="start-status" role="status" aria-live="polite">No start point yet.</span>
+          </div>
+          <p class="compatibility-note">The start point is saved on this device. Searches are sent to OpenStreetMap, so use a nearby street or landmark rather than your exact home address.</p>
+
           <div class="route-map" id="route-map"></div>
 
           <div class="route-draw-controls">
             <button class="button button-secondary" id="route-draw-button" type="button" aria-pressed="false" disabled>Draw route</button>
             <button class="button button-secondary" id="route-undo-button" type="button" disabled>Undo point</button>
+            <button class="button button-secondary" id="route-loop-button" type="button" disabled>Close loop</button>
             <button class="button button-secondary" id="route-clear-button" type="button" disabled>Clear drawing</button>
           </div>
+          <span class="draw-status" id="draw-status" role="status" aria-live="polite"></span>
           <div class="route-save-row">
             <label class="setting-field route-name-field">
               <span>Route name</span>
@@ -202,7 +219,7 @@
             </label>
             <span id="gpx-status" role="status" aria-live="polite"></span>
           </div>
-          <p class="compatibility-note">Drawn routes are flat. Import a GPX file with elevation for grade simulation. Routes are saved on this device.</p>
+          <p class="compatibility-note">Drawn routes follow roads and include elevation; tapped points are sent to the BRouter service. Routes are saved on this device.</p>
 
           <div class="route-list-wrap" aria-labelledby="saved-routes-title">
             <h3 id="saved-routes-title">Saved routes</h3>
@@ -307,11 +324,6 @@
                 <option value="mi">Miles</option>
               </select>
               <small>Applies to speed and distance</small>
-            </label>
-            <label class="setting-field">
-              <span>Map API key</span>
-              <span class="field-control"><input name="mapApiKey" type="password" maxlength="200" autocomplete="off" placeholder="Optional"></span>
-              <small>Saved on this device; sent to CARTO with map tile requests</small>
             </label>
           </div>
           <div class="settings-actions">

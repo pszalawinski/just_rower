@@ -1,5 +1,6 @@
-const TILE_URL = "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION = "&copy; OpenStreetMap contributors &copy; CARTO";
+// OSM's tile policy: keep the attribution visible and never prefetch tiles.
+const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const LEAFLET_TIMEOUT_MS = 10000;
 const LEAFLET_SOURCES = [
   { js: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", css: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" },
@@ -57,11 +58,22 @@ export async function loadLeaflet() {
   return loadLeaflet.pending;
 }
 
-const ROUTE_LINE_STYLE = { color: "#c5f36b", weight: 3, opacity: 0.9 };
-const DRAWN_LINE_STYLE = { color: "#f1c879", weight: 2, opacity: 0.85, dashArray: "6 6" };
-const DRAWN_POINT_STYLE = { color: "#f1c879", radius: 5, weight: 2, fillOpacity: 0.9 };
+const START_ZOOM = 14;
+const START_STYLE = { color: "#ffffff", weight: 3, radius: 7, fillColor: "#101412", fillOpacity: 1 };
+const FOLLOW_ZOOM = 16;
+const ROUTE_LINE_STYLE = { color: "#3b5bdb", weight: 4, opacity: 0.45 };
+const RIDDEN_LINE_STYLE = { color: "#e8590c", weight: 6, opacity: 0.95 };
+const DRAWN_LINE_STYLE = { color: "#7048e8", weight: 4, opacity: 0.85 };
+const DRAWN_POINT_STYLE = { color: "#7048e8", radius: 5, weight: 2, fillOpacity: 0.9 };
+// A loop is already closed when its ends are within this distance.
+const LOOP_CLOSED_METERS = 20;
 
-export function createRouteMap(container, { onDrawnPointsChange = () => {}, tileApiKey = "", preview = false } = {}) {
+export function createRouteMap(container, {
+  onDrawnPointsChange = () => {},
+  onDrawError = () => {},
+  routeSegment,
+  preview = false,
+} = {}) {
   if (typeof L === "undefined") {
     showMapUnavailable(container);
     return null;
@@ -80,75 +92,179 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
     : L.map(container).setView([30, 5], 2);
   container.classList.remove("route-map-unavailable");
   window.requestAnimationFrame(() => map.invalidateSize());
-  const tileUrl = tileApiKey
-    ? `${TILE_URL}?key=${encodeURIComponent(tileApiKey)}`
-    : TILE_URL;
-  L.tileLayer(tileUrl, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
+  L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
 
   let routeLayer = null;
+  let shownRouteId = null;
+  let progressLine = null;
   let progressMarker = null;
   let drawing = false;
-  let drawnPoints = [];
+  // Drawing keeps one road segment per tap. origin is only set when drawing
+  // starts from a tapped point because there is no start point.
+  let segments = [];
+  let waypoints = [];
+  let origin = null;
+  let pending = 0;
+  let generation = 0;
+  let requests = Promise.resolve();
   let drawnLayer = null;
+  let startPoint = null;
+  let startMarker = null;
+
+  function centerOnStart() {
+    if (startPoint) {
+      map.setView([startPoint.lat, startPoint.lng], START_ZOOM, { animate: false });
+    }
+  }
+
+  function setStart(point, { recenter = false } = {}) {
+    startPoint = point;
+    if (startMarker) {
+      map.removeLayer(startMarker);
+      startMarker = null;
+    }
+    if (!point) {
+      return;
+    }
+    startMarker = L.circleMarker([point.lat, point.lng], START_STYLE).addTo(map);
+    if (recenter || !routeLayer) {
+      centerOnStart();
+    }
+  }
+
+  function drawnPoints() {
+    // Neighbouring segments share their joining point.
+    return segments.flatMap((segment, index) => (index === 0 ? segment : segment.slice(1)));
+  }
 
   function refreshDrawnLayer() {
     if (drawnLayer) {
       map.removeLayer(drawnLayer);
       drawnLayer = null;
     }
-    if (drawnPoints.length > 0) {
+    const markers = origin ? [origin, ...waypoints] : waypoints;
+    if (markers.length > 0) {
       drawnLayer = L.layerGroup(
-        drawnPoints.map((point) => L.circleMarker([point.lat, point.lng], DRAWN_POINT_STYLE)),
+        markers.map((point) => L.circleMarker([point.lat, point.lng], DRAWN_POINT_STYLE)),
       );
-      if (drawnPoints.length > 1) {
-        drawnLayer.addLayer(L.polyline(drawnPoints.map((point) => [point.lat, point.lng]), DRAWN_LINE_STYLE));
+      if (segments.length > 0) {
+        drawnLayer.addLayer(L.polyline(drawnPoints().map((point) => [point.lat, point.lng]), DRAWN_LINE_STYLE));
       }
       drawnLayer.addTo(map);
     }
-    onDrawnPointsChange(drawnPoints.length);
+    onDrawnPointsChange();
+  }
+
+  function addPoint(point) {
+    const requestedIn = generation;
+    pending += 1;
+    onDrawnPointsChange();
+    requests = requests.then(async () => {
+      // Undo or Clear since the tap makes this request stale.
+      if (requestedIn !== generation) {
+        return;
+      }
+      const previous = segments.at(-1)?.at(-1) ?? origin ?? startPoint;
+      try {
+        if (!previous) {
+          origin = point;
+          return;
+        }
+        const segment = await routeSegment(previous, point);
+        if (requestedIn === generation) {
+          segments.push(segment);
+          waypoints.push(point);
+        }
+      } catch (error) {
+        if (requestedIn === generation) {
+          onDrawError(error.message);
+        }
+      } finally {
+        if (requestedIn === generation) {
+          pending -= 1;
+          refreshDrawnLayer();
+        }
+      }
+    });
+  }
+
+  function cancelPending() {
+    generation += 1;
+    pending = 0;
+    // Do not make later taps wait for a discarded reply.
+    requests = Promise.resolve();
   }
 
   map.on("click", (event) => {
     if (!drawing || preview) {
       return;
     }
-    drawnPoints.push({ lat: event.latlng.lat, lng: event.latlng.lng, elevationMeters: 0 });
-    refreshDrawnLayer();
+    addPoint({ lat: event.latlng.lat, lng: event.latlng.lng });
   });
 
-  function displayRoute(route, fit = true) {
-    if (routeLayer) {
-      map.removeLayer(routeLayer);
-      routeLayer = null;
+  // Follow the rider on the preview map; otherwise show the route or start.
+  function frame() {
+    if (preview && progressMarker) {
+      map.setView(progressMarker.getLatLng(), FOLLOW_ZOOM, { animate: false });
+    } else if (routeLayer) {
+      map.fitBounds(routeLayer.getBounds(), { padding: [24, 24] });
+    } else {
+      centerOnStart();
     }
-    setProgress(null);
-    if (!route) {
+  }
+
+  function clearProgress() {
+    progressLine?.remove();
+    progressMarker?.remove();
+    progressLine = null;
+    progressMarker = null;
+  }
+
+  function displayRoute(route) {
+    // Showing the same route again keeps what has been ridden.
+    if (route && route.id === shownRouteId) {
+      map.invalidateSize();
+      frame();
       return;
     }
+    clearProgress();
+    routeLayer?.remove();
+    routeLayer = null;
+    shownRouteId = route?.id ?? null;
     map.invalidateSize();
-    const polyline = L.polyline(route.points.map((point) => [point.lat, point.lng]), ROUTE_LINE_STYLE);
-    routeLayer = L.layerGroup([polyline]).addTo(map);
-    if (fit) {
-      map.fitBounds(polyline.getBounds(), { padding: [24, 24] });
+    if (route) {
+      routeLayer = L.featureGroup([
+        L.polyline(route.points.map((point) => [point.lat, point.lng]), ROUTE_LINE_STYLE),
+      ]).addTo(map);
     }
+    frame();
   }
 
   const PROGRESS_ICON = L.divIcon({ className: "progress-dot", iconSize: [18, 18], iconAnchor: [9, 9] });
 
   function setProgress(route, distanceMeters) {
-    if (progressMarker) {
-      map.removeLayer(progressMarker);
-      progressMarker = null;
-    }
     if (!route || !Number.isFinite(distanceMeters) || distanceMeters < 0) {
+      if (progressMarker) {
+        clearProgress();
+        frame();
+      }
       return;
     }
     const { index, ratio } = findRoutePosition(route, Math.min(route.distanceMeters, distanceMeters));
     const from = route.points[index];
     const to = route.points[index + 1];
-    const lat = from.lat + (to.lat - from.lat) * ratio;
-    const lng = from.lng + (to.lng - from.lng) * ratio;
-    progressMarker = L.marker([lat, lng], { icon: PROGRESS_ICON, keyboard: false }).addTo(map);
+    const position = [from.lat + (to.lat - from.lat) * ratio, from.lng + (to.lng - from.lng) * ratio];
+    const ridden = [...route.points.slice(0, index + 1).map((point) => [point.lat, point.lng]), position];
+    if (progressMarker) {
+      progressLine.setLatLngs(ridden);
+      progressMarker.setLatLng(position);
+    } else {
+      progressLine = L.polyline(ridden, RIDDEN_LINE_STYLE).addTo(map);
+      progressMarker = L.marker(position, { icon: PROGRESS_ICON, keyboard: false }).addTo(map);
+    }
+    if (preview) {
+      frame();
+    }
   }
 
   function findRoutePosition(route, distanceMeters) {
@@ -171,6 +287,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
   return {
     displayRoute,
     setProgress,
+    setStart,
     beginDraw() {
       drawing = true;
       container.style.cursor = "crosshair";
@@ -183,23 +300,47 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
       return drawing;
     },
     removeLastDrawnPoint() {
-      if (drawnPoints.length > 0) {
-        drawnPoints.pop();
-        refreshDrawnLayer();
+      if (pending > 0) {
+        cancelPending();
+      } else if (segments.length > 0) {
+        segments.pop();
+        waypoints.pop();
+      } else {
+        origin = null;
+      }
+      refreshDrawnLayer();
+    },
+    closeLoop() {
+      if (segments.length > 0 && pending === 0) {
+        const [first] = segments[0];
+        addPoint({ lat: first.lat, lng: first.lng });
       }
     },
     clearDrawn() {
-      drawnPoints = [];
+      cancelPending();
+      segments = [];
+      waypoints = [];
+      origin = null;
       refreshDrawnLayer();
     },
-    getDrawnPoints() {
-      return [...drawnPoints];
+    getDrawnPoints: drawnPoints,
+    getDrawState() {
+      const points = drawnPoints();
+      return {
+        busy: pending > 0,
+        hasOrigin: Boolean(origin),
+        segments: segments.length,
+        canCloseLoop: points.length > 1 && map.distance(points[0], points.at(-1)) > LOOP_CLOSED_METERS,
+      };
     },
     refresh() {
-      window.setTimeout(() => map.invalidateSize(), 0);
-    },
-    destroy() {
-      map.remove();
+      window.setTimeout(() => {
+        map.invalidateSize();
+        // A map updated while hidden was framed with no size.
+        if (preview) {
+          frame();
+        }
+      }, 0);
     },
   };
 }

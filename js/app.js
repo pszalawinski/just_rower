@@ -2,11 +2,13 @@ import { startAutosave } from "./autosave.js";
 import { renderRideCharts } from "./charts.js";
 import { downloadTcx } from "./export.js";
 import { connectTrainer } from "./ftms.js";
+import { searchAddress } from "./geocode.js";
 import { parseGpx } from "./gpx.js";
 import { buildRoute, routeStateAtDistance } from "./grade.js";
 import { connectHeartRateMonitor } from "./heartrate.js";
 import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js";
 import { createRideTracker, summarizeRide } from "./ride.js";
+import { routeBetween } from "./router.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js";
 import { startSimulator } from "./simulator.js";
 import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js";
@@ -71,6 +73,13 @@ const elements = {
   distance: document.querySelector("#distance-value"),
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
+  startForm: document.querySelector("#start-form"),
+  startAddressInput: document.querySelector("#start-address-input"),
+  startSearchButton: document.querySelector("#start-search-button"),
+  startResults: document.querySelector("#start-results"),
+  startSaveButton: document.querySelector("#start-save-button"),
+  startForgetButton: document.querySelector("#start-forget-button"),
+  startStatus: document.querySelector("#start-status"),
   routeMap: document.querySelector("#route-map"),
   miniMap: document.querySelector("#mini-map"),
   routeCardSection: document.querySelector("#route-card-section"),
@@ -78,7 +87,9 @@ const elements = {
   openRoutesButton: document.querySelector("#open-routes-button"),
   routeDrawButton: document.querySelector("#route-draw-button"),
   routeUndoButton: document.querySelector("#route-undo-button"),
+  routeLoopButton: document.querySelector("#route-loop-button"),
   routeClearButton: document.querySelector("#route-clear-button"),
+  drawStatus: document.querySelector("#draw-status"),
   routeNameInput: document.querySelector("#route-name-input"),
   routeSaveButton: document.querySelector("#route-save-button"),
   gpxInput: document.querySelector("#gpx-input"),
@@ -104,6 +115,8 @@ let targetCommandPending = false;
 let wakeLockSentinel = null;
 let wakeLockNoticeShown = false;
 let routes = [];
+let savedStart = null;
+let sessionStart = null;
 let activeRouteId = null;
 let routeMap = null;
 let routeMapLoading = false;
@@ -142,7 +155,11 @@ const rideTracker = createRideTracker({
 
 function updateSettingsForm() {
   for (const [name, value] of Object.entries(settings)) {
-    elements.settingsForm.elements.namedItem(name).value = String(value);
+    // Settings saved by older versions can hold keys that no longer have a field.
+    const field = elements.settingsForm.elements.namedItem(name);
+    if (field) {
+      field.value = String(value);
+    }
   }
 }
 
@@ -174,6 +191,9 @@ function activateTab(selectedTab, focus = false) {
     void ensureRouteMap();
   }
   document.body.dataset.panel = selectedTab.id.replace("-tab", "");
+  if (selectedTab === elements.rideTab) {
+    miniMap?.refresh();
+  }
   if (focus) {
     selectedTab.focus();
   }
@@ -317,6 +337,97 @@ function formatRouteDistance(meters) {
   return `${displayDistance.toFixed(2)} ${settings.units}`;
 }
 
+// A start picked but not saved applies to this session only.
+function currentStart() {
+  return sessionStart ?? savedStart;
+}
+
+function renderStart() {
+  const start = currentStart();
+  elements.startStatus.textContent = !start
+    ? "No start point yet."
+    : `${sessionStart ? "Start for this session" : "Default start"}: ${start.label}`;
+  elements.startSaveButton.disabled = !sessionStart;
+  elements.startForgetButton.disabled = !savedStart;
+}
+
+function applyStart(options) {
+  routeMap?.setStart(currentStart(), options);
+  miniMap?.setStart(currentStart(), options);
+  renderStart();
+}
+
+async function findStartAddress(event) {
+  event.preventDefault();
+  const query = elements.startAddressInput.value.trim();
+  if (!query) {
+    return;
+  }
+
+  elements.startSearchButton.disabled = true;
+  elements.startResults.textContent = "";
+  elements.startStatus.textContent = "Searching…";
+  try {
+    const results = await searchAddress(query);
+    for (const result of results) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-secondary";
+      button.textContent = result.label;
+      button.addEventListener("click", () => {
+        sessionStart = result;
+        elements.startResults.textContent = "";
+        applyStart({ recenter: true });
+      });
+      const item = document.createElement("li");
+      item.append(button);
+      elements.startResults.append(item);
+    }
+    elements.startStatus.textContent = results.length
+      ? "Choose your start point."
+      : "No matching address found.";
+  } catch (error) {
+    elements.startStatus.textContent = `Could not search: ${error.message}`;
+  } finally {
+    elements.startSearchButton.disabled = false;
+  }
+}
+
+async function saveDefaultStart() {
+  const start = sessionStart;
+  if (!start) {
+    return;
+  }
+
+  try {
+    await saveSetting("start-point", start);
+    savedStart = start;
+    sessionStart = null;
+    renderStart();
+  } catch (error) {
+    showNotice(`Could not save the start point: ${error.message}`, "error");
+  }
+}
+
+async function forgetDefaultStart() {
+  try {
+    await saveSetting("start-point", null);
+    savedStart = null;
+    applyStart();
+  } catch (error) {
+    showNotice(`Could not forget the start point: ${error.message}`, "error");
+  }
+}
+
+async function initializeStart() {
+  try {
+    savedStart = (await getSetting("start-point")) ?? null;
+    applyStart();
+  } catch (error) {
+    showNotice(`Could not load the start point: ${error.message}`, "error");
+  }
+}
+
 async function ensureRouteMap() {
   if (routeMap) {
     routeMap.refresh();
@@ -342,28 +453,32 @@ async function ensureRouteMap() {
 
     routeMap = createRouteMap(elements.routeMap, {
       onDrawnPointsChange: updateDrawControls,
-      tileApiKey: settings.mapApiKey,
+      onDrawError: (message) => showNotice(`Could not find a road route: ${message}`, "error"),
+      routeSegment: routeBetween,
     });
     updateDrawControls();
-    const route = activeRoute();
-    if (route) {
-      routeMap.displayRoute(route);
-    }
+    routeMap.setStart(currentStart());
+    routeMap.displayRoute(activeRoute());
+    showRideProgress(routeMap);
   } finally {
     routeMapLoading = false;
   }
 }
 
-function updateDrawControls(drawnCount = null) {
-  const hasMap = Boolean(routeMap);
-  const drawing = hasMap && routeMap.isDrawing();
-  const count = drawnCount ?? (hasMap ? routeMap.getDrawnPoints().length : 0);
-  elements.routeDrawButton.disabled = !hasMap;
+function updateDrawControls() {
+  const drawing = Boolean(routeMap?.isDrawing());
+  const state = routeMap?.getDrawState() ?? { busy: false, hasOrigin: false, segments: 0, canCloseLoop: false };
+  const started = state.busy || state.hasOrigin || state.segments > 0;
+  elements.routeDrawButton.disabled = !routeMap;
   elements.routeDrawButton.setAttribute("aria-pressed", String(drawing));
   elements.routeDrawButton.textContent = drawing ? "Finish drawing" : "Draw route";
-  elements.routeUndoButton.disabled = !drawing || count === 0;
-  elements.routeClearButton.disabled = count === 0;
-  elements.routeSaveButton.disabled = count < 2;
+  elements.routeUndoButton.disabled = !drawing || !started;
+  elements.routeLoopButton.disabled = !drawing || state.busy || !state.canCloseLoop;
+  elements.routeClearButton.disabled = !started;
+  elements.routeSaveButton.disabled = state.busy || state.segments === 0;
+  elements.drawStatus.textContent = state.busy
+    ? "Finding the road…"
+    : drawing ? "Tap the map to add the next point." : "";
 }
 
 function toggleRouteDrawing() {
@@ -384,7 +499,7 @@ function saveDrawnRoute() {
   }
   const points = routeMap.getDrawnPoints();
   if (points.length < 2) {
-    showNotice("Add at least two points before saving a route.", "error");
+    showNotice("Draw at least one road segment before saving a route.", "error");
     return;
   }
 
@@ -479,12 +594,23 @@ function renderRouteList() {
   updateGradeControls();
 }
 
+function showRideProgress(map) {
+  const route = activeRoute();
+  if (!map || !route) {
+    return;
+  }
+  const ride = rideTracker.getRide();
+  const followRide = ["in_progress", "paused"].includes(ride?.status);
+  map.setProgress(route, followRide ? ride.distanceMeters : null);
+}
+
 function selectRoute(routeId) {
   activeRouteId = routeId;
   lastSentGrade = null;
   const route = activeRoute();
   if (routeMap) {
     routeMap.displayRoute(route);
+    showRideProgress(routeMap);
   }
   void ensureMiniMap();
   renderRouteList();
@@ -505,20 +631,16 @@ async function ensureMiniMap() {
   }
 
   if (!miniMap) {
-    miniMap = createRouteMap(elements.miniMap, {
-      preview: true,
-      tileApiKey: settings.mapApiKey,
-    });
+    miniMap = createRouteMap(elements.miniMap, { preview: true });
     if (!miniMap) {
       showMapUnavailable(elements.miniMap);
       return;
     }
+    miniMap.setStart(currentStart());
   }
-  const route = activeRoute();
-  if (route) {
-    miniMap.displayRoute(route);
-    miniMap.refresh();
-  }
+  miniMap.displayRoute(activeRoute());
+  showRideProgress(miniMap);
+  miniMap.refresh();
 }
 
 async function removeRoute(route) {
@@ -765,12 +887,8 @@ function handleRideUpdate(ride, { reason, persist }) {
   elements.distance.textContent = displayDistance.toFixed(2);
   updateRideControls(ride);
   renderRideSummary(ride);
-  const route = activeRoute();
-  if (route) {
-    const followRide = ["in_progress", "paused"].includes(ride.status);
-    routeMap?.setProgress(route, followRide ? ride.distanceMeters : null);
-    miniMap?.setProgress(route, followRide ? ride.distanceMeters : null);
-  }
+  showRideProgress(routeMap);
+  showRideProgress(miniMap);
   void maybeUpdateGrade(ride);
   updateRouteProgressStatus(ride);
   if (["started", "restored", "loaded"].includes(reason)) {
@@ -994,7 +1112,6 @@ async function saveSettingsFromForm(event) {
     maxHeartRate: Number(formData.get("maxHeartRate")),
     restingHeartRate: Number(formData.get("restingHeartRate")),
     units: formData.get("units"),
-    mapApiKey: String(formData.get("mapApiKey") ?? "").trim(),
   };
   const validationError = validateSettings(nextSettings);
   if (validationError) {
@@ -1007,7 +1124,6 @@ async function saveSettingsFromForm(event) {
   elements.settingsStatus.textContent = "Saving…";
   elements.settingsStatus.dataset.state = "saving";
   try {
-    const previousMapApiKey = settings.mapApiKey;
     await saveSettings(nextSettings);
     settings = nextSettings;
     updateUnitLabels();
@@ -1015,22 +1131,7 @@ async function saveSettingsFromForm(event) {
     renderRideSummary(rideTracker.getRide());
     renderRouteList();
     updateRouteProgressStatus(rideTracker.getRide());
-    const keyChanged = previousMapApiKey !== settings.mapApiKey;
-    if (keyChanged) {
-      routeMap?.destroy();
-      routeMap = null;
-      miniMap?.destroy();
-      miniMap = null;
-      if (!elements.routesPanel.hidden) {
-        void ensureRouteMap();
-      } else {
-        updateDrawControls();
-      }
-      void ensureMiniMap();
-    }
-    elements.settingsStatus.textContent = keyChanged
-      ? "Settings saved. The map reloads with the new key."
-      : "Settings saved.";
+    elements.settingsStatus.textContent = "Settings saved.";
     elements.settingsStatus.dataset.state = "saved";
     clearNotice();
   } catch (error) {
@@ -1197,9 +1298,13 @@ elements.recoveryResumeButton.addEventListener("click", () => void resumeRecover
 elements.recoveryDiscardButton.addEventListener("click", () => void discardRecoveredRide());
 elements.routeDrawButton.addEventListener("click", toggleRouteDrawing);
 elements.routeUndoButton.addEventListener("click", () => routeMap?.removeLastDrawnPoint());
+elements.routeLoopButton.addEventListener("click", () => routeMap?.closeLoop());
 elements.routeClearButton.addEventListener("click", () => routeMap?.clearDrawn());
 elements.routeSaveButton.addEventListener("click", saveDrawnRoute);
 elements.gpxInput.addEventListener("change", importGpxFile);
+elements.startForm.addEventListener("submit", (event) => void findStartAddress(event));
+elements.startSaveButton.addEventListener("click", () => void saveDefaultStart());
+elements.startForgetButton.addEventListener("click", () => void forgetDefaultStart());
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.exportTcxButton.addEventListener("click", () => {
   const ride = rideTracker.getRide();
@@ -1228,6 +1333,7 @@ startAutosave(
 );
 void initializeSettings();
 void initializeRides();
+void initializeStart();
 
 async function initializeRoutes() {
   try {
