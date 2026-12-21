@@ -1,18 +1,18 @@
-import { startAutosave } from "./autosave.js?v=13";
-import { renderRideCharts } from "./charts.js?v=13";
-import { downloadTcx } from "./export.js?v=13";
-import { connectTrainer } from "./ftms.js?v=13";
-import { searchAddress } from "./geocode.js?v=13";
-import { parseGpx } from "./gpx.js?v=13";
-import { buildRoute, routeStateAtDistance } from "./grade.js?v=13";
-import { connectHeartRateMonitor } from "./heartrate.js?v=13";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=13";
-import { createRideTracker, summarizeRide } from "./ride.js?v=13";
-import { routeBetween } from "./router.js?v=13";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=13";
-import { startSimulator } from "./simulator.js?v=13";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=13";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=13";
+import { startAutosave } from "./autosave.js?v=14";
+import { renderRideCharts } from "./charts.js?v=14";
+import { downloadTcx } from "./export.js?v=14";
+import { connectTrainer } from "./ftms.js?v=14";
+import { searchAddress } from "./geocode.js?v=14";
+import { parseGpx } from "./gpx.js?v=14";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=14";
+import { connectHeartRateMonitor } from "./heartrate.js?v=14";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=14";
+import { createRideTracker, summarizeRide } from "./ride.js?v=14";
+import { routeBetween } from "./router.js?v=14";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=14";
+import { startSimulator } from "./simulator.js?v=14";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=14";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=14";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -139,16 +139,10 @@ function activeRoute() {
 }
 
 const rideTracker = createRideTracker({
-  getMetrics: () => {
-    const ride = rideTracker.getRide();
+  getMetrics: () => latestMetrics,
+  describeLocation: (distanceMeters) => {
     const route = activeRoute();
-    if (ride && ride.status === "in_progress" && route) {
-      return {
-        ...latestMetrics,
-        elevationMeters: routeStateAtDistance(route, ride.distanceMeters).elevationMeters,
-      };
-    }
-    return latestMetrics;
+    return route ? routeStateAtDistance(route, distanceMeters) : null;
   },
   onUpdate: handleRideUpdate,
 });
@@ -702,7 +696,10 @@ function updateRouteProgressStatus(ride) {
       ? `${route.name || "Untitled route"} · ${formatRouteDistance(route.distanceMeters)} ready to ride.`
       : (() => {
         const state = routeStateAtDistance(route, ride.distanceMeters);
-        return `Route progress ${formatRouteDistance(ride.distanceMeters)} / ${formatRouteDistance(route.distanceMeters)} · ${state.gradePercent.toFixed(1)}% grade`;
+        const looping = isLoop(route);
+        const done = formatRouteDistance(looping ? state.lapMeters : ride.distanceMeters);
+        const lap = looping ? `Lap ${state.lap} · ` : "";
+        return `${lap}Route progress ${done} / ${formatRouteDistance(route.distanceMeters)} · ${state.gradePercent.toFixed(1)}% grade`;
       })();
 
   elements.gradeStatus.textContent = progressText;
@@ -1312,7 +1309,7 @@ elements.exportTcxButton.addEventListener("click", () => {
     showNotice("Finish the ride before exporting it.", "error");
     return;
   }
-  downloadTcx(ride);
+  downloadTcx(ride, routes.find((route) => route.id === ride.routeId));
 });
 document.addEventListener("visibilitychange", () => {
   const ride = rideTracker.getRide();

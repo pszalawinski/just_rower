@@ -1,3 +1,5 @@
+import { routeStateAtDistance } from "./grade.js?v=14";
+
 function escapeXml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -11,7 +13,18 @@ function formatNumber(value) {
   return Number.isFinite(value) ? value.toFixed(2) : "0";
 }
 
-export function createTcx(ride) {
+// Rides recorded before positions were stored have no lat at all, so take them
+// from the route. A null lat means the ride was off any route at that moment.
+function positionXml(sample, route) {
+  const { lat, lng } = sample.lat === undefined && route
+    ? routeStateAtDistance(route, sample.distanceMeters)
+    : sample;
+  return Number.isFinite(lat) && Number.isFinite(lng)
+    ? `<Position><LatitudeDegrees>${lat.toFixed(7)}</LatitudeDegrees><LongitudeDegrees>${lng.toFixed(7)}</LongitudeDegrees></Position>`
+    : "";
+}
+
+export function createTcx(ride, route = null) {
   const summaryPower = ride.samples.map((sample) => sample.powerW).filter(Number.isFinite);
   const averagePower = summaryPower.length
     ? summaryPower.reduce((total, power) => total + power, 0) / summaryPower.length
@@ -58,7 +71,7 @@ export function createTcx(ride) {
       : "";
     const extensions = power || speed ? `<Extensions><ns3:TPX>${speed}${power}</ns3:TPX></Extensions>` : "";
 
-    return `<Trackpoint><Time>${escapeXml(sample.timestamp)}</Time>${altitude}<DistanceMeters>${formatNumber(sample.distanceMeters)}</DistanceMeters>${heartRate}${cadence}${extensions}</Trackpoint>`;
+    return `<Trackpoint><Time>${escapeXml(sample.timestamp)}</Time>${positionXml(sample, route)}${altitude}<DistanceMeters>${formatNumber(sample.distanceMeters)}</DistanceMeters>${heartRate}${cadence}${extensions}</Trackpoint>`;
   }).join("");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -85,8 +98,8 @@ export function createTcx(ride) {
 </TrainingCenterDatabase>`;
 }
 
-export function downloadTcx(ride) {
-  const blob = new Blob([createTcx(ride)], { type: "application/vnd.garmin.tcx+xml" });
+export function downloadTcx(ride, route) {
+  const blob = new Blob([createTcx(ride, route)], { type: "application/vnd.garmin.tcx+xml" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   const safeTitle = ride.title.trim().replace(/[<>:"/\\|?*\x00-\x1F]/g, "-").slice(0, 80);

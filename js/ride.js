@@ -37,7 +37,7 @@ export function summarizeRide(ride) {
   };
 }
 
-export function createRideTracker({ getMetrics, onUpdate }) {
+export function createRideTracker({ getMetrics, onUpdate, describeLocation = () => null }) {
   let ride = null;
   let timer = null;
   let segmentStartedAt = 0;
@@ -99,6 +99,7 @@ export function createRideTracker({ getMetrics, onUpdate }) {
     ride.durationSeconds = Math.max(previousDuration, elapsed);
     const metrics = getMetrics();
     updateDistance(metrics, elapsedDelta);
+    const location = describeLocation(ride.distanceMeters);
 
     const nextSample = {
       elapsedSeconds: ride.durationSeconds,
@@ -108,7 +109,9 @@ export function createRideTracker({ getMetrics, onUpdate }) {
       heartRateBpm: Number.isFinite(metrics.heartRateBpm) ? metrics.heartRateBpm : null,
       cadenceRpm: Number.isFinite(metrics.cadenceRpm) ? metrics.cadenceRpm : null,
       distanceMeters: ride.distanceMeters,
-      elevationMeters: Number.isFinite(metrics.elevationMeters) ? metrics.elevationMeters : null,
+      elevationMeters: location?.elevationMeters ?? null,
+      lat: location?.lat ?? null,
+      lng: location?.lng ?? null,
     };
 
     const lastSample = ride.samples[ride.samples.length - 1];

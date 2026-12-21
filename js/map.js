@@ -1,3 +1,5 @@
+import { lapPosition, LOOP_CLOSED_METERS } from "./grade.js?v=14";
+
 // OSM's tile policy: keep the attribution visible and never prefetch tiles.
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -65,8 +67,6 @@ const ROUTE_LINE_STYLE = { color: "#3b5bdb", weight: 4, opacity: 0.45 };
 const RIDDEN_LINE_STYLE = { color: "#e8590c", weight: 6, opacity: 0.95 };
 const DRAWN_LINE_STYLE = { color: "#7048e8", weight: 4, opacity: 0.85 };
 const DRAWN_POINT_STYLE = { color: "#7048e8", radius: 5, weight: 2, fillOpacity: 0.9 };
-// A loop is already closed when its ends are within this distance.
-const LOOP_CLOSED_METERS = 20;
 
 export function createRouteMap(container, {
   onDrawnPointsChange = () => {},
@@ -250,7 +250,7 @@ export function createRouteMap(container, {
       }
       return;
     }
-    const { index, ratio } = findRoutePosition(route, Math.min(route.distanceMeters, distanceMeters));
+    const { index, ratio } = findRoutePosition(route, lapPosition(route, distanceMeters).meters);
     const from = route.points[index];
     const to = route.points[index + 1];
     const position = [from.lat + (to.lat - from.lat) * ratio, from.lng + (to.lng - from.lng) * ratio];
