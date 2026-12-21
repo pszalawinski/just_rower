@@ -35,15 +35,23 @@
             <span class="chip-name">Heart rate</span>
             <span class="chip-status sr-only">Not connected</span>
           </button>
-          <button class="sensor-chip" type="button" id="click-chip" data-state="disconnected">
-            <span class="chip-dot" aria-hidden="true"></span>
-            <span class="chip-name">Click</span>
-            <span class="chip-status sr-only">Not connected</span>
-          </button>
           <div class="clock">
             <span class="auto-pause" id="auto-pause-label" role="status" hidden>Auto-paused</span>
             <span class="elapsed" id="elapsed-value" aria-label="Elapsed time">00:00</span>
           </div>
+        </div>
+        <div class="ride-pads">
+          <button class="sensor-chip" type="button" id="ride-left-chip" data-state="disconnected" aria-label="Left Zwift Ride controller">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <span class="chip-name">Left</span>
+            <span class="chip-status sr-only">Not connected</span>
+          </button>
+          <button class="sensor-chip" type="button" id="ride-right-chip" data-state="disconnected" aria-label="Right Zwift Ride controller">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <span class="chip-name">Right</span>
+            <span class="chip-status sr-only">Not connected</span>
+          </button>
+          <span class="gear" id="gear-value" role="status" aria-live="polite" hidden>Gear 10</span>
         </div>
 
         <article class="card hero">
@@ -231,6 +239,10 @@
             <input class="switch" name="autoPause" type="checkbox">
           </label>
           <label class="row">
+            <span>Gear step<small>Grade added per gear on the Zwift Ride controllers</small></span>
+            <span class="row-end"><input name="gearStep" type="number" inputmode="decimal" min="0.1" max="2" step="0.1" required><span>%</span></span>
+          </label>
+          <label class="row">
             <span>Grade strength<small>Scales the climbs sent to the trainer. 100% is the real grade</small></span>
             <span class="row-end"><input name="gradeStrength" type="number" inputmode="numeric" min="50" max="300" step="10" required><span>%</span></span>
           </label>
@@ -257,14 +269,14 @@
         <p class="footnote" id="backup-status" role="status" aria-live="polite"></p>
         <p class="footnote">A backup holds your finished rides, routes and settings, including your start address. It is not encrypted, so keep it private, for example in iCloud Drive.</p>
 
-        <h2 class="group-title">Zwift Click (experiment)</h2>
+        <h2 class="group-title">Zwift Ride controllers</h2>
         <div class="card list">
-          <button class="row action-row" id="click-connect-button" type="button">Connect a controller</button>
           <button class="row action-row" id="click-disconnect-button" type="button" disabled>Disconnect all</button>
           <button class="row action-row" id="click-handshake-button" type="button" disabled>Send handshake again</button>
           <button class="row action-row" id="click-copy-button" type="button">Copy log</button>
         </div>
-        <pre class="click-log" id="click-log" aria-live="polite">Close Zwift and its Companion app first. Connect a controller, press its buttons and send me the log. Nothing is controlled yet.</pre>
+        <p class="footnote">Connect the left and right controllers with the Left and Right buttons at the top of the Ride tab. The upper button shifts up and the lower button shifts down, between gear 1 and 20, starting at 10. Close Zwift and its Companion app first, because the controllers talk to one app at a time.</p>
+        <pre class="click-log" id="click-log" aria-live="polite">Messages from the controllers appear here.</pre>
 
         <h2 class="group-title">Developer</h2>
         <div class="card list">

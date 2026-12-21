@@ -2,6 +2,7 @@ import { startAutosave } from "./autosave.js?v=22";
 import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=22";
 import { renderRideCharts } from "./charts.js?v=22";
 import { connectClick } from "./click.js?v=22";
+import { SHIFT_BUTTONS, START_GEAR, gearGrade, shiftGear } from "./gears.js?v=22";
 import { createTcxFile } from "./export.js?v=22";
 import { connectTrainer } from "./ftms.js?v=22";
 import { searchAddress } from "./geocode.js?v=22";
@@ -71,12 +72,13 @@ const elements = {
   rideCharts: document.querySelector("#ride-charts"),
   settingsForm: document.querySelector("#settings-form"),
   backupButton: document.querySelector("#backup-button"),
-  clickConnectButton: document.querySelector("#click-connect-button"),
   clickHandshakeButton: document.querySelector("#click-handshake-button"),
   clickDisconnectButton: document.querySelector("#click-disconnect-button"),
   clickCopyButton: document.querySelector("#click-copy-button"),
   clickLog: document.querySelector("#click-log"),
-  clickChip: document.querySelector("#click-chip"),
+  gearValue: document.querySelector("#gear-value"),
+  rideLeftChip: document.querySelector("#ride-left-chip"),
+  rideRightChip: document.querySelector("#ride-right-chip"),
   restoreButton: document.querySelector("#restore-button"),
   restoreInput: document.querySelector("#restore-input"),
   backupStatus: document.querySelector("#backup-status"),
@@ -153,13 +155,22 @@ let gradeCommandPending = false;
 let lastSentGrade = null;
 
 // What the trainer was last told: nothing, a power target, or a slope.
-function showTrainerMode(mode = {}) {
+let trainerModeState = {};
+let ergHolding = false;
+let gear = START_GEAR;
+
+function showTrainerMode(mode = trainerModeState) {
+  trainerModeState = mode;
   const sign = mode.gradePercent > 0 ? "+" : "";
-  elements.trainerMode.textContent = mode.targetWatts !== undefined
+  const text = mode.targetWatts !== undefined
     ? `ERG ${mode.targetWatts} W`
     : mode.gradePercent !== undefined
       ? `Grade ${sign}${mode.gradePercent.toFixed(1)}%`
-      : "Free ride";
+      : null;
+  const gearText = gearingOn() ? `Gear ${gear}` : null;
+  elements.trainerMode.textContent = [gearText, text].filter(Boolean).join(" · ") || "Free ride";
+  elements.gearValue.hidden = !gearText;
+  elements.gearValue.textContent = `Gear ${gear}`;
 }
 let gradeErrorShown = false;
 
@@ -291,7 +302,7 @@ function setSensorStatus(sensor, state) {
   if (sensor === "trainer") {
     if (state === "disconnected" || state === "simulated") {
       elements.ergStatus.textContent = "";
-      showTrainerMode();
+      showTrainerMode({});
     }
     updateResistanceControls();
   }
@@ -737,13 +748,14 @@ function updateGradeControls() {
 }
 
 function handleSimulateGradeChange() {
-  lastSentGrade = null;
-  if (!elements.simulateGradeCheckbox.checked) {
+  if (!elements.simulateGradeCheckbox.checked && !gearingOn()) {
+    lastSentGrade = null;
     resetGradeSimulation();
     updateRouteProgressStatus(rideTracker.getRide());
     return;
   }
-  void maybeUpdateGrade(rideTracker.getRide());
+  lastSentGrade = null;
+  void maybeUpdateGrade(rideTracker.getRide(), { takeOver: true });
 }
 
 function resetGradeSimulation() {
@@ -753,7 +765,7 @@ function resetGradeSimulation() {
   }
   trainer.setSimulation({ gradePercent: 0 }).then(() => {
     lastSentGrade = null;
-    showTrainerMode();
+    showTrainerMode({});
   }).catch(() => {});
 }
 
@@ -785,23 +797,26 @@ function updateRouteProgressStatus(ride) {
   elements.grade.textContent = grade;
 }
 
-async function maybeUpdateGrade(ride) {
-  if (gradeCommandPending || !elements.simulateGradeCheckbox.checked) {
+// The grade is the route's (when "Simulate grade" is on) plus the gear. A power target
+// holds until the rider shifts or turns grade simulation on, which is what takeOver means.
+async function maybeUpdateGrade(ride, { takeOver = false } = {}) {
+  const followRoute = elements.simulateGradeCheckbox.checked;
+  if (gradeCommandPending || (!followRoute && !gearingOn()) || (ergHolding && !takeOver)) {
     return;
   }
   if (!ride || ride.status !== "in_progress") {
     return;
   }
-  const route = activeRoute();
+  const route = followRoute ? activeRoute() : null;
   const trainer = connections.trainer;
-  if (!route || !trainer || !simulationSupported || elements.trainerStatus.dataset.state !== "connected") {
+  if ((followRoute && !route) || !trainer || !simulationSupported || elements.trainerStatus.dataset.state !== "connected") {
     return;
   }
 
-  const state = routeStateAtDistance(route, ride.distanceMeters);
-  const strength = settings.gradeStrength / 100;
-  const gradePercent = Math.max(-40, Math.min(40, Math.round(state.gradePercent * strength * 10) / 10));
-  if (lastSentGrade !== null && Math.abs(gradePercent - lastSentGrade) < 0.5) {
+  const routeGrade = route ? routeStateAtDistance(route, ride.distanceMeters).gradePercent * (settings.gradeStrength / 100) : 0;
+  const total = routeGrade + (gearingOn() ? gearGrade(gear, settings.gearStep) : 0);
+  const gradePercent = Math.max(-40, Math.min(40, Math.round(total * 10) / 10));
+  if (lastSentGrade !== null && Math.abs(gradePercent - lastSentGrade) < 0.5 - 1e-9) {
     return;
   }
 
@@ -809,6 +824,7 @@ async function maybeUpdateGrade(ride) {
   try {
     await trainer.setSimulation({ gradePercent });
     lastSentGrade = gradePercent;
+    ergHolding = false;
     showTrainerMode({ gradePercent });
     gradeErrorShown = false;
   } catch (error) {
@@ -849,6 +865,7 @@ async function requestTargetPower(watts) {
     elements.targetPowerInput.value = String(watts);
     elements.targetPowerApplyButton.hidden = true;
     elements.ergStatus.textContent = `Target set to ${watts} W.`;
+    ergHolding = true;
     showTrainerMode({ targetWatts: watts });
     if (elements.simulateGradeCheckbox.checked) {
       elements.simulateGradeCheckbox.checked = false;
@@ -940,23 +957,52 @@ async function backUp() {
 }
 
 // Zwift Ride has a left and a right controller, each its own Bluetooth device.
-const clickConnections = [];
-let clickConnecting = false;
+const rideControllers = { left: null, right: null };
+let connectingSide = null;
 let clickStartedAt = 0;
 const clickLines = [];
 const clickLastKey = new Map();
+let controllerHintShown = false;
 
-function updateClickState() {
-  const count = clickConnections.length;
-  const state = clickConnecting ? "connecting" : count ? "connected" : "disconnected";
-  elements.clickChip.dataset.state = state;
-  elements.clickChip.querySelector(".chip-status").textContent = state === "connected"
-    ? `${count} connected`
-    : state === "connecting" ? "Connecting" : "Not connected";
-  elements.clickConnectButton.disabled = clickConnecting || count >= 2;
-  elements.clickConnectButton.textContent = count ? "Connect the other controller" : "Connect a controller";
-  elements.clickDisconnectButton.disabled = !count;
-  elements.clickHandshakeButton.disabled = !count;
+const sideName = (side) => (side === "left" ? "Left" : "Right");
+const otherSide = (side) => (side === "left" ? "right" : "left");
+
+function gearingOn() {
+  return Boolean(rideControllers.left || rideControllers.right);
+}
+
+function updateControllerChips() {
+  for (const side of ["left", "right"]) {
+    const chip = side === "left" ? elements.rideLeftChip : elements.rideRightChip;
+    const state = connectingSide === side ? "connecting" : rideControllers[side] ? "connected" : "disconnected";
+    chip.dataset.state = state;
+    chip.querySelector(".chip-status").textContent = state === "connected" ? "Connected"
+      : state === "connecting" ? "Connecting" : "Not connected";
+  }
+  elements.clickDisconnectButton.disabled = !gearingOn();
+  elements.clickHandshakeButton.disabled = !gearingOn();
+}
+
+// The trainer follows the gear, so whenever the gears start or stop counting it is told.
+function gearingChanged() {
+  if (gearingOn() || elements.simulateGradeCheckbox.checked) {
+    lastSentGrade = null;
+    void maybeUpdateGrade(rideTracker.getRide(), { takeOver: true });
+  } else {
+    resetGradeSimulation();
+  }
+  showTrainerMode();
+}
+
+function shift(direction) {
+  const next = shiftGear(gear, direction);
+  if (next === gear) {
+    return;
+  }
+  gear = next;
+  lastSentGrade = null;
+  showTrainerMode();
+  void maybeUpdateGrade(rideTracker.getRide(), { takeOver: true });
 }
 
 function logClick({ kind, text, key }, source = "") {
@@ -975,51 +1021,111 @@ function logClick({ kind, text, key }, source = "") {
   elements.clickLog.scrollTop = elements.clickLog.scrollHeight;
 }
 
-async function connectAnotherClick() {
-  if (clickConnecting || clickConnections.length >= 2) {
+function removeController(controller) {
+  let removed = false;
+  for (const side of ["left", "right"]) {
+    if (rideControllers[side] === controller) {
+      rideControllers[side] = null;
+      removed = true;
+    }
+  }
+  if (removed) {
+    updateControllerChips();
+    gearingChanged();
+  }
+}
+
+// Both devices are called "Zwift Ride", so the hand is only known from the buttons pressed.
+function moveController(controller, side) {
+  const previous = controller.side;
+  const occupant = rideControllers[side];
+  rideControllers[side] = controller;
+  controller.side = side;
+  rideControllers[previous] = occupant && occupant !== controller ? occupant : null;
+  if (occupant && occupant !== controller) {
+    occupant.side = previous;
+  }
+  updateControllerChips();
+  showNotice(`That was your ${side} controller, so it now shows as ${sideName(side)}.`);
+}
+
+function handleControllerEvent(controller, event) {
+  if (event.kind === "state") {
+    if (event.state === "connected") {
+      controller.id = event.id;
+      rideControllers[controller.side] = controller;
+      updateControllerChips();
+      gearingChanged();
+    } else {
+      removeController(controller);
+    }
     return;
   }
-  if (!clickConnections.length) {
+  if (event.kind === "buttons") {
+    const pressed = event.down.filter((bit) => !controller.down.has(bit));
+    controller.down = new Set(event.down);
+    for (const bit of pressed) {
+      const button = SHIFT_BUTTONS[bit];
+      if (!button) {
+        continue;
+      }
+      if (button.side !== controller.side && rideControllers[controller.side] === controller) {
+        moveController(controller, button.side);
+      }
+      shift(button.direction);
+    }
+    return;
+  }
+  logClick(event, controller.side);
+}
+
+async function toggleController(side) {
+  if (connectingSide) {
+    return;
+  }
+  if (rideControllers[side]) {
+    const controller = rideControllers[side];
+    controller.connection?.disconnect();
+    removeController(controller);
+    return;
+  }
+  if (!gearingOn()) {
     clickStartedAt = Date.now();
     clickLines.length = 0;
     clickLastKey.clear();
   }
-  const source = `#${clickConnections.length + 1}`;
-  clickConnecting = true;
-  updateClickState();
-  let connection = null;
+  const controller = { side, id: null, down: new Set(), connection: null };
+  connectingSide = side;
+  updateControllerChips();
+  if (!controllerHintShown) {
+    controllerHintShown = true;
+    showNotice("Choose a Zwift Ride in the list. If two are listed, either works: the app finds out which hand it is when you press a button.");
+  }
   try {
-    connection = await connectClick((event) => {
-      if (event.kind === "state") {
-        if (event.state === "disconnected") {
-          const index = clickConnections.indexOf(connection);
-          if (index >= 0) {
-            clickConnections.splice(index, 1);
-          }
-          updateClickState();
-        }
-        return;
-      }
-      logClick(event, source);
-    });
-    clickConnections.push(connection);
-    logClick({ kind: "info", text: `${connection.name} is ${source}` }, source);
+    const exclude = ["left", "right"].map((name) => rideControllers[name]?.id).filter(Boolean);
+    controller.connection = await connectClick((event) => handleControllerEvent(controller, event), { exclude });
+    clearNotice();
   } catch (error) {
-    if (error.name !== "NotFoundError") {
-      logClick({ kind: "info", text: `Failed: ${error.message}` }, source);
+    if (error.name === "AlreadyConnected") {
+      showNotice(`That controller is already connected as ${sideName(otherSide(side))}. Choose the other one.`, "error");
+    } else if (error.name !== "NotFoundError") {
+      showNotice(`Could not connect the ${side} controller: ${error.message}`, "error");
+      logClick({ kind: "info", text: `Failed: ${error.message}` }, side);
     }
   } finally {
-    clickConnecting = false;
-    updateClickState();
+    connectingSide = null;
+    updateControllerChips();
   }
 }
 
-function disconnectClicks() {
-  for (const connection of [...clickConnections]) {
-    connection.disconnect();
+function disconnectControllers() {
+  for (const side of ["left", "right"]) {
+    const controller = rideControllers[side];
+    if (controller) {
+      controller.connection?.disconnect();
+      removeController(controller);
+    }
   }
-  clickConnections.length = 0;
-  updateClickState();
 }
 
 async function copyClickLog() {
@@ -1441,6 +1547,7 @@ async function saveSettingsFromForm(event) {
     units: formData.get("units"),
     autoPause: elements.settingsForm.elements.namedItem("autoPause").checked,
     gradeStrength: Number(formData.get("gradeStrength")),
+    gearStep: Number(formData.get("gearStep")),
   };
   const validationError = validateSettings(nextSettings);
   if (validationError) {
@@ -1453,7 +1560,7 @@ async function saveSettingsFromForm(event) {
   elements.settingsStatus.dataset.state = "saving";
   try {
     await saveSettings(nextSettings);
-    if (nextSettings.gradeStrength !== settings.gradeStrength) {
+    if (nextSettings.gradeStrength !== settings.gradeStrength || nextSettings.gearStep !== settings.gearStep) {
       lastSentGrade = null;
     }
     settings = nextSettings;
@@ -1635,15 +1742,17 @@ elements.startForm.addEventListener("submit", (event) => void findStartAddress(e
 elements.startSaveButton.addEventListener("click", () => void saveDefaultStart());
 elements.startForgetButton.addEventListener("click", () => void forgetDefaultStart());
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
-elements.clickConnectButton.addEventListener("click", () => void connectAnotherClick());
-elements.clickDisconnectButton.addEventListener("click", disconnectClicks);
+elements.clickDisconnectButton.addEventListener("click", disconnectControllers);
 // A reload that leaves the link open keeps the controller busy for the next page.
-window.addEventListener("pagehide", disconnectClicks);
-elements.clickChip.addEventListener("click", () => (clickConnections.length ? disconnectClicks() : void connectAnotherClick()));
+window.addEventListener("pagehide", disconnectControllers);
+elements.rideLeftChip.addEventListener("click", () => void toggleController("left"));
+elements.rideRightChip.addEventListener("click", () => void toggleController("right"));
 elements.clickHandshakeButton.addEventListener("click", () => {
   // Some Zwift controllers want extra bytes after "RideOn"; the first reply tells us which.
-  clickConnections.forEach((connection) => connection.handshake([0x01, 0x02])
-    .catch((error) => logClick({ kind: "info", text: `Failed: ${error.message}` })));
+  for (const controller of Object.values(rideControllers)) {
+    controller?.connection?.handshake([0x01, 0x02])
+      .catch((error) => logClick({ kind: "info", text: `Failed: ${error.message}` }, controller.side));
+  }
 });
 elements.clickCopyButton.addEventListener("click", () => void copyClickLog());
 elements.exportTcxButton.addEventListener("click", () => {

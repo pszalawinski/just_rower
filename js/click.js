@@ -68,7 +68,7 @@ export function describeMessage(bytes) {
     index = end;
   }
   const parts = [down.length ? `buttons down: bit ${down.join(", ")}` : "buttons released", ...analog];
-  return { key: parts.join("|"), text: parts.join("; ") };
+  return { key: parts.join("|"), text: parts.join("; "), down };
 }
 
 // A controller that another app or an older tab still holds accepts the link and drops it
@@ -88,12 +88,19 @@ async function openService(device, onEvent) {
   }
 }
 
-// onEvent gets { kind: "info" | "data", text, key } (key repeats while nothing changes) or { kind: "state", state }.
-export async function connectClick(onEvent) {
+// onEvent gets { kind: "info" | "data", text, key } (key repeats while nothing changes),
+// { kind: "buttons", down } with the pressed button numbers, or { kind: "state", state }.
+export async function connectClick(onEvent, { exclude = [] } = {}) {
   const device = await navigator.bluetooth.requestDevice({
     acceptAllDevices: true,
     optionalServices: [CLICK_SERVICE, ADVERTISED_SERVICE],
   });
+  if (exclude.includes(device.id)) {
+    // Connecting again would also cut the link the other hand is already using.
+    const error = new Error("That controller is already connected.");
+    error.name = "AlreadyConnected";
+    throw error;
+  }
   onEvent({ kind: "info", text: `Chosen: ${device.name || "unnamed device"}` });
   device.addEventListener("gattserverdisconnected", () => {
     onEvent({ kind: "info", text: "Disconnected" });
@@ -113,6 +120,9 @@ export async function connectClick(onEvent) {
       characteristic.addEventListener("characteristicvaluechanged", (event) => {
         const bytes = [...new Uint8Array(event.target.value.buffer, event.target.value.byteOffset, event.target.value.byteLength)];
         const described = name === "async" ? describeMessage(bytes) : { key: bytes.join(","), text: "" };
+        if (described?.down) {
+          onEvent({ kind: "buttons", down: described.down });
+        }
         if (described) {
           onEvent({ kind: "data", key: described.key, text: `${name} ${toHex(event.target.value)}${described.text ? `  = ${described.text}` : ""}` });
         }
@@ -139,7 +149,7 @@ export async function connectClick(onEvent) {
   }
 
   await handshake();
-  onEvent({ kind: "state", state: "connected" });
+  onEvent({ kind: "state", state: "connected", id: device.id });
   return {
     name: device.name || "unnamed device",
     handshake,

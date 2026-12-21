@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   units: "km",
   autoPause: true,
   gradeStrength: 100,
+  gearStep: 0.5,
 });
 
 export async function loadSettings() {
@@ -25,7 +26,7 @@ export async function saveSettings(settings) {
 }
 
 export function validateSettings(settings) {
-  const { ftp, maxHeartRate, restingHeartRate, units, autoPause, gradeStrength } = settings;
+  const { ftp, maxHeartRate, restingHeartRate, units, autoPause, gradeStrength, gearStep } = settings;
   if (!Number.isInteger(ftp) || ftp < 50 || ftp > 1000) {
     return "FTP must be a whole number from 50 to 1000 watts.";
   }
@@ -46,6 +47,9 @@ export function validateSettings(settings) {
   }
   if (!Number.isInteger(gradeStrength) || gradeStrength < 50 || gradeStrength > 300) {
     return "Grade strength must be a whole number from 50 to 300 percent.";
+  }
+  if (!Number.isFinite(gearStep) || gearStep < 0.1 || gearStep > 2) {
+    return "Gear step must be from 0.1 to 2 percent of grade per gear.";
   }
   return null;
 }
