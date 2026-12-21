@@ -17,6 +17,18 @@ function average(samples, key) {
 // phone slept) only a few seconds are credited, so no work is made up.
 const MAX_SAMPLE_GAP_SECONDS = 5;
 
+const AUTO_PAUSE_AFTER_MS = 3000;
+
+// Speed is ignored: a flywheel keeps turning after the legs stop.
+function isPedalling(metrics) {
+  return metrics.powerW > 0 || metrics.cadenceRpm > 0;
+}
+
+// A lost sensor leaves no readings at all, which is not the same as standing still.
+function isStandingStill(metrics) {
+  return !isPedalling(metrics) && (Number.isFinite(metrics.powerW) || Number.isFinite(metrics.cadenceRpm));
+}
+
 // Work at the pedals in kJ is close to the kcal burned, because the body is only
 // about 20-25% efficient and 1 kcal is 4.2 kJ.
 export function estimateCalories(samples) {
@@ -59,7 +71,7 @@ export function summarizeRide(ride) {
   };
 }
 
-export function createRideTracker({ getMetrics, onUpdate, describeLocation = () => null }) {
+export function createRideTracker({ getMetrics, onUpdate, describeLocation = () => null, isAutoPauseOn = () => false }) {
   let ride = null;
   let timer = null;
   let segmentStartedAt = 0;
@@ -68,6 +80,7 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
   let distanceOriginMeters = null;
   let distanceBaseMeters = 0;
   let lastRawDistanceMeters = null;
+  let stillSince = null;
 
   const snapshot = () => ride ? copyRide(ride) : null;
 
@@ -146,11 +159,46 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
     notify("sample");
   }
 
-  function startTimer() {
+  function startSegment() {
     segmentStartedAt = performance.now();
     segmentDurationAtStart = ride.durationSeconds;
-    timer = window.setInterval(() => sample(), 250);
+    stillSince = null;
     sample(true);
+  }
+
+  // Runs while recording, and while auto-paused to notice pedalling again.
+  function tick() {
+    const metrics = getMetrics();
+    if (ride.autoPaused) {
+      if (isPedalling(metrics)) {
+        continueRide();
+      }
+      return;
+    }
+
+    stillSince = isAutoPauseOn() && isStandingStill(metrics) ? stillSince ?? performance.now() : null;
+    if (stillSince !== null && performance.now() - stillSince >= AUTO_PAUSE_AFTER_MS) {
+      sample(true);
+      ride.status = "paused";
+      ride.autoPaused = true;
+      notify("autopaused", true);
+      return;
+    }
+    sample();
+  }
+
+  function startTimer() {
+    stopTimer();
+    timer = window.setInterval(tick, 250);
+    startSegment();
+  }
+
+  function continueRide() {
+    setDistanceBaseline(getMetrics());
+    ride.status = "in_progress";
+    ride.autoPaused = false;
+    startSegment();
+    notify("resumed", true);
   }
 
   function stopTimer() {
@@ -194,6 +242,7 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
       sample(true);
       stopTimer();
       ride.status = "paused";
+      ride.autoPaused = false;
       notify("paused", true);
     },
 
@@ -202,10 +251,9 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
         return;
       }
 
-      setDistanceBaseline(getMetrics());
-      ride.status = "in_progress";
-      startTimer();
-      notify("resumed", true);
+      stopTimer();
+      timer = window.setInterval(tick, 250);
+      continueRide();
     },
 
     stop() {
@@ -218,6 +266,7 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
       }
       stopTimer();
       ride.status = "completed";
+      ride.autoPaused = false;
       ride.endedAt = new Date().toISOString();
       notify("completed", true);
     },
@@ -229,6 +278,7 @@ export function createRideTracker({ getMetrics, onUpdate, describeLocation = () 
       stopTimer();
       ride = copyRide(savedRide);
       ride.status = "paused";
+      ride.autoPaused = false;
       lastSampledElapsed = ride.durationSeconds;
       setDistanceBaseline(getMetrics());
       notify("restored", true);

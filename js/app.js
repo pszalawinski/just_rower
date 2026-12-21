@@ -1,19 +1,19 @@
-import { startAutosave } from "./autosave.js?v=18";
-import { renderRideCharts } from "./charts.js?v=18";
-import { downloadTcx } from "./export.js?v=18";
-import { connectTrainer } from "./ftms.js?v=18";
-import { searchAddress } from "./geocode.js?v=18";
-import { parseGpx } from "./gpx.js?v=18";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=18";
-import { renderHistoryList, routeThumbnail } from "./history.js?v=18";
-import { connectHeartRateMonitor } from "./heartrate.js?v=18";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=18";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=18";
-import { routeBetween } from "./router.js?v=18";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=18";
-import { startSimulator } from "./simulator.js?v=18";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=18";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=18";
+import { startAutosave } from "./autosave.js?v=19";
+import { renderRideCharts } from "./charts.js?v=19";
+import { downloadTcx } from "./export.js?v=19";
+import { connectTrainer } from "./ftms.js?v=19";
+import { searchAddress } from "./geocode.js?v=19";
+import { parseGpx } from "./gpx.js?v=19";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=19";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=19";
+import { connectHeartRateMonitor } from "./heartrate.js?v=19";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=19";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=19";
+import { routeBetween } from "./router.js?v=19";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=19";
+import { startSimulator } from "./simulator.js?v=19";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=19";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=19";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -78,6 +78,7 @@ const elements = {
   distance: document.querySelector("#distance-value"),
   distanceUnit: document.querySelector("#distance-unit"),
   elapsed: document.querySelector("#elapsed-value"),
+  autoPauseLabel: document.querySelector("#auto-pause-label"),
   calories: document.querySelector("#calories-value"),
   grade: document.querySelector("#grade-value"),
   startDetails: document.querySelector("#start-details"),
@@ -159,13 +160,16 @@ const rideTracker = createRideTracker({
     return route ? routeStateAtDistance(route, distanceMeters) : null;
   },
   onUpdate: handleRideUpdate,
+  isAutoPauseOn: () => settings.autoPause,
 });
 
 function updateSettingsForm() {
   for (const [name, value] of Object.entries(settings)) {
     // Settings saved by older versions can hold keys that no longer have a field.
     const field = elements.settingsForm.elements.namedItem(name);
-    if (field) {
+    if (field?.type === "checkbox") {
+      field.checked = value;
+    } else if (field) {
       field.value = String(value);
     }
   }
@@ -875,10 +879,15 @@ function updateRideControls(ride) {
   elements.rideResumeButton.hidden = status !== "paused";
   elements.rideStopButton.hidden = status !== "in_progress" && status !== "paused";
 
+  const autoPaused = status === "paused" && Boolean(ride.autoPaused);
+  elements.autoPauseLabel.hidden = !autoPaused;
+
   if (hasPendingRide) {
     elements.rideSaveState.textContent = "Unfinished ride needs your attention";
   } else if (status === "in_progress") {
     elements.rideSaveState.textContent = "Recording · autosaves every 30 seconds";
+  } else if (autoPaused) {
+    elements.rideSaveState.textContent = "Auto-paused · pedal to resume";
   } else if (status === "paused") {
     elements.rideSaveState.textContent = "Paused · saved on this device";
   } else if (status === "completed") {
@@ -1219,6 +1228,7 @@ async function saveSettingsFromForm(event) {
     maxHeartRate: Number(formData.get("maxHeartRate")),
     restingHeartRate: Number(formData.get("restingHeartRate")),
     units: formData.get("units"),
+    autoPause: elements.settingsForm.elements.namedItem("autoPause").checked,
   };
   const validationError = validateSettings(nextSettings);
   if (validationError) {
@@ -1422,7 +1432,7 @@ if (window.ResizeObserver) {
 }
 document.addEventListener("visibilitychange", () => {
   const ride = rideTracker.getRide();
-  if (document.visibilityState === "visible" && ride?.status === "in_progress") {
+  if (document.visibilityState === "visible" && (ride?.status === "in_progress" || ride?.autoPaused)) {
     void requestScreenWakeLock();
   }
 });
