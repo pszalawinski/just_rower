@@ -1,5 +1,6 @@
-const TILE_URL = "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION = "&copy; OpenStreetMap contributors &copy; CARTO";
+// OSM's tile policy: keep the attribution visible and never prefetch tiles.
+const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const LEAFLET_TIMEOUT_MS = 10000;
 const LEAFLET_SOURCES = [
   { js: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", css: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" },
@@ -61,7 +62,7 @@ const ROUTE_LINE_STYLE = { color: "#c5f36b", weight: 3, opacity: 0.9 };
 const DRAWN_LINE_STYLE = { color: "#f1c879", weight: 2, opacity: 0.85, dashArray: "6 6" };
 const DRAWN_POINT_STYLE = { color: "#f1c879", radius: 5, weight: 2, fillOpacity: 0.9 };
 
-export function createRouteMap(container, { onDrawnPointsChange = () => {}, tileApiKey = "", preview = false } = {}) {
+export function createRouteMap(container, { onDrawnPointsChange = () => {}, preview = false } = {}) {
   if (typeof L === "undefined") {
     showMapUnavailable(container);
     return null;
@@ -80,10 +81,7 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
     : L.map(container).setView([30, 5], 2);
   container.classList.remove("route-map-unavailable");
   window.requestAnimationFrame(() => map.invalidateSize());
-  const tileUrl = tileApiKey
-    ? `${TILE_URL}?key=${encodeURIComponent(tileApiKey)}`
-    : TILE_URL;
-  L.tileLayer(tileUrl, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
+  L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, maxZoom: 19 }).addTo(map);
 
   let routeLayer = null;
   let progressMarker = null;
@@ -197,9 +195,6 @@ export function createRouteMap(container, { onDrawnPointsChange = () => {}, tile
     },
     refresh() {
       window.setTimeout(() => map.invalidateSize(), 0);
-    },
-    destroy() {
-      map.remove();
     },
   };
 }

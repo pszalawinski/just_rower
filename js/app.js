@@ -142,7 +142,11 @@ const rideTracker = createRideTracker({
 
 function updateSettingsForm() {
   for (const [name, value] of Object.entries(settings)) {
-    elements.settingsForm.elements.namedItem(name).value = String(value);
+    // Settings saved by older versions can hold keys that no longer have a field.
+    const field = elements.settingsForm.elements.namedItem(name);
+    if (field) {
+      field.value = String(value);
+    }
   }
 }
 
@@ -342,7 +346,6 @@ async function ensureRouteMap() {
 
     routeMap = createRouteMap(elements.routeMap, {
       onDrawnPointsChange: updateDrawControls,
-      tileApiKey: settings.mapApiKey,
     });
     updateDrawControls();
     const route = activeRoute();
@@ -505,10 +508,7 @@ async function ensureMiniMap() {
   }
 
   if (!miniMap) {
-    miniMap = createRouteMap(elements.miniMap, {
-      preview: true,
-      tileApiKey: settings.mapApiKey,
-    });
+    miniMap = createRouteMap(elements.miniMap, { preview: true });
     if (!miniMap) {
       showMapUnavailable(elements.miniMap);
       return;
@@ -994,7 +994,6 @@ async function saveSettingsFromForm(event) {
     maxHeartRate: Number(formData.get("maxHeartRate")),
     restingHeartRate: Number(formData.get("restingHeartRate")),
     units: formData.get("units"),
-    mapApiKey: String(formData.get("mapApiKey") ?? "").trim(),
   };
   const validationError = validateSettings(nextSettings);
   if (validationError) {
@@ -1007,7 +1006,6 @@ async function saveSettingsFromForm(event) {
   elements.settingsStatus.textContent = "Saving…";
   elements.settingsStatus.dataset.state = "saving";
   try {
-    const previousMapApiKey = settings.mapApiKey;
     await saveSettings(nextSettings);
     settings = nextSettings;
     updateUnitLabels();
@@ -1015,22 +1013,7 @@ async function saveSettingsFromForm(event) {
     renderRideSummary(rideTracker.getRide());
     renderRouteList();
     updateRouteProgressStatus(rideTracker.getRide());
-    const keyChanged = previousMapApiKey !== settings.mapApiKey;
-    if (keyChanged) {
-      routeMap?.destroy();
-      routeMap = null;
-      miniMap?.destroy();
-      miniMap = null;
-      if (!elements.routesPanel.hidden) {
-        void ensureRouteMap();
-      } else {
-        updateDrawControls();
-      }
-      void ensureMiniMap();
-    }
-    elements.settingsStatus.textContent = keyChanged
-      ? "Settings saved. The map reloads with the new key."
-      : "Settings saved.";
+    elements.settingsStatus.textContent = "Settings saved.";
     elements.settingsStatus.dataset.state = "saved";
     clearNotice();
   } catch (error) {
