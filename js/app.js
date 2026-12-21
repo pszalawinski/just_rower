@@ -267,6 +267,37 @@ function renderMetrics(metrics) {
   }
 }
 
+// Drop a lost sensor's readings so they are not shown or recorded as live data.
+function clearSensorMetrics(sensor) {
+  const isTrainer = sensor === "trainer";
+  const keys = isTrainer
+    ? ["speedKph", "powerW", "cadenceRpm", "distanceMeters", "elapsedSeconds"]
+    : ["heartRateBpm"];
+  // The trainer can relay heart rate when no separate monitor is connected.
+  if (isTrainer && elements.heartStatus.dataset.state !== "connected") {
+    keys.push("heartRateBpm");
+  }
+  for (const key of keys) {
+    delete latestMetrics[key];
+  }
+
+  if (keys.includes("heartRateBpm")) {
+    elements.heartRate.textContent = "--";
+    elements.heartZone.textContent = "HR zone";
+  }
+  if (isTrainer) {
+    elements.power.textContent = "--";
+    elements.powerZone.textContent = "Power zone";
+    elements.speed.textContent = "--";
+    elements.cadence.textContent = "--";
+    // With a ride loaded, distance and elapsed time come from the ride itself.
+    if (!rideTracker.getRide()) {
+      elements.distance.textContent = "--";
+      elements.elapsed.textContent = "00:00";
+    }
+  }
+}
+
 function setRideState(message, active) {
   elements.rideState.textContent = message;
   elements.rideIndicator.dataset.active = String(active);
@@ -310,7 +341,7 @@ async function ensureRouteMap() {
     }
 
     routeMap = createRouteMap(elements.routeMap, {
-      onPointsChange: updateDrawControls,
+      onDrawnPointsChange: updateDrawControls,
       tileApiKey: settings.mapApiKey,
     });
     updateDrawControls();
@@ -1043,6 +1074,9 @@ async function toggleSensor(sensor) {
 
   const onStatus = (state) => {
     setSensorStatus(sensor, state);
+    if (state === "reconnecting" || state === "disconnected") {
+      clearSensorMetrics(sensor);
+    }
     if (sensor === "trainer") {
       trainerControlSupported = state === "connected" ? trainerControlSupported : false;
       simulationSupported = state === "connected" ? simulationSupported : false;
