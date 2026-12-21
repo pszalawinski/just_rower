@@ -1,4 +1,5 @@
-import { routeStateAtDistance } from "./grade.js?v=14";
+import { routeStateAtDistance } from "./grade.js?v=15";
+import { estimateCalories } from "./ride.js?v=15";
 
 function escapeXml(value) {
   return String(value)
@@ -83,7 +84,7 @@ export function createTcx(ride, route = null) {
         <TotalTimeSeconds>${formatNumber(ride.durationSeconds)}</TotalTimeSeconds>
         <DistanceMeters>${formatNumber(ride.distanceMeters)}</DistanceMeters>
         ${maximumSpeed === 0 ? "" : `<MaximumSpeed>${formatNumber(maximumSpeed)}</MaximumSpeed>`}
-        <Calories>0</Calories>
+        <Calories>${estimateCalories(ride.samples) ?? 0}</Calories>
         ${averageHeartRate === null ? "" : `<AverageHeartRateBpm><Value>${Math.round(averageHeartRate)}</Value></AverageHeartRateBpm>`}
         ${maximumHeartRate === null ? "" : `<MaximumHeartRateBpm><Value>${Math.round(maximumHeartRate)}</Value></MaximumHeartRateBpm>`}
         <Intensity>Active</Intensity>
