@@ -99,13 +99,7 @@ export function createTcx(ride, route = null) {
 </TrainingCenterDatabase>`;
 }
 
-export function downloadTcx(ride, route) {
-  const blob = new Blob([createTcx(ride, route)], { type: "application/vnd.garmin.tcx+xml" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
+export function createTcxFile(ride, route) {
   const safeTitle = ride.title.trim().replace(/[<>:"/\\|?*\x00-\x1F]/g, "-").slice(0, 80);
-  anchor.href = url;
-  anchor.download = `${safeTitle || "indoor-ride"}.tcx`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return new File([createTcx(ride, route)], `${safeTitle || "indoor-ride"}.tcx`, { type: "application/vnd.garmin.tcx+xml" });
 }

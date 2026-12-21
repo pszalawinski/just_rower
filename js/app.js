@@ -1,7 +1,7 @@
 import { startAutosave } from "./autosave.js?v=20";
 import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=20";
 import { renderRideCharts } from "./charts.js?v=20";
-import { downloadTcx } from "./export.js?v=20";
+import { createTcxFile } from "./export.js?v=20";
 import { connectTrainer } from "./ftms.js?v=20";
 import { searchAddress } from "./geocode.js?v=20";
 import { parseGpx } from "./gpx.js?v=20";
@@ -1517,7 +1517,9 @@ elements.startForgetButton.addEventListener("click", () => void forgetDefaultSta
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.exportTcxButton.addEventListener("click", () => {
   if (viewedRide) {
-    downloadTcx(viewedRide, routes.find((route) => route.id === viewedRide.routeId));
+    // Built before any await, so the share sheet still counts the tap.
+    void saveFile(createTcxFile(viewedRide, routes.find((route) => route.id === viewedRide.routeId)))
+      .catch((error) => showNotice(`Could not export: ${error.message}`, "error"));
   }
 });
 window.addEventListener("resize", () => {
