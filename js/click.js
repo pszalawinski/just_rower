@@ -71,6 +71,23 @@ export function describeMessage(bytes) {
   return { key: parts.join("|"), text: parts.join("; ") };
 }
 
+// A controller that another app or an older tab still holds accepts the link and drops it
+// again at once, so a short retry often gets through.
+async function openService(device, onEvent) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const server = await device.gatt.connect();
+      return await server.getPrimaryService(CLICK_SERVICE);
+    } catch (error) {
+      if (attempt >= 3) {
+        throw error;
+      }
+      onEvent({ kind: "info", text: `Attempt ${attempt} failed (${error.message}); trying again` });
+      await new Promise((resolve) => window.setTimeout(resolve, 1500));
+    }
+  }
+}
+
 // onEvent gets { kind: "info" | "data", text, key } (key repeats while nothing changes) or { kind: "state", state }.
 export async function connectClick(onEvent) {
   const device = await navigator.bluetooth.requestDevice({
@@ -83,8 +100,7 @@ export async function connectClick(onEvent) {
     onEvent({ kind: "state", state: "disconnected" });
   });
 
-  const server = await device.gatt.connect();
-  const service = await server.getPrimaryService(CLICK_SERVICE);
+  const service = await openService(device, onEvent);
   const characteristics = await service.getCharacteristics();
   let writer = null;
   for (const characteristic of characteristics) {

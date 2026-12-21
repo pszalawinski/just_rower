@@ -1637,6 +1637,8 @@ elements.startForgetButton.addEventListener("click", () => void forgetDefaultSta
 elements.simulateGradeCheckbox.addEventListener("change", handleSimulateGradeChange);
 elements.clickConnectButton.addEventListener("click", () => void connectAnotherClick());
 elements.clickDisconnectButton.addEventListener("click", disconnectClicks);
+// A reload that leaves the link open keeps the controller busy for the next page.
+window.addEventListener("pagehide", disconnectClicks);
 elements.clickChip.addEventListener("click", () => (clickConnections.length ? disconnectClicks() : void connectAnotherClick()));
 elements.clickHandshakeButton.addEventListener("click", () => {
   // Some Zwift controllers want extra bytes after "RideOn"; the first reply tells us which.
