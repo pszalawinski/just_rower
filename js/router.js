@@ -1,6 +1,6 @@
 // Road routing with elevation from the public BRouter server. It is free and
 // needs no key, but has no uptime promise and fails now and then, so retry.
-import { distanceBetweenPoints } from "./grade.js?v=21";
+import { distanceBetweenPoints } from "./grade.js?v=22";
 
 const ROUTER_URL = "https://brouter.de/brouter";
 const PROFILE = "fastbike";
