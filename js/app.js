@@ -1,22 +1,23 @@
-import { startAutosave } from "./autosave.js?v=22";
-import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=22";
-import { renderRideCharts } from "./charts.js?v=22";
-import { connectClick } from "./click.js?v=22";
-import { SHIFT_BUTTONS, START_GEAR, gearGrade, shiftGear } from "./gears.js?v=22";
-import { createTcxFile } from "./export.js?v=22";
-import { connectTrainer } from "./ftms.js?v=22";
-import { searchAddress } from "./geocode.js?v=22";
-import { parseGpx } from "./gpx.js?v=22";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=22";
-import { renderHistoryList, routeThumbnail } from "./history.js?v=22";
-import { connectHeartRateMonitor } from "./heartrate.js?v=22";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=22";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=22";
-import { routeBetween } from "./router.js?v=22";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=22";
-import { startSimulator } from "./simulator.js?v=22";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=22";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=22";
+import { startAutosave } from "./autosave.js?v=23";
+import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=23";
+import { renderRideCharts } from "./charts.js?v=23";
+import { connectClick } from "./click.js?v=23";
+import { SHIFT_BUTTONS, START_GEAR, gearGrade, shiftGear } from "./gears.js?v=23";
+import { createTcxFile } from "./export.js?v=23";
+import { connectTrainer } from "./ftms.js?v=23";
+import { searchAddress } from "./geocode.js?v=23";
+import { parseGpx } from "./gpx.js?v=23";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=23";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=23";
+import { connectHeartRateMonitor } from "./heartrate.js?v=23";
+import { setupHoldButton } from "./hold.js?v=23";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=23";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=23";
+import { routeBetween } from "./router.js?v=23";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=23";
+import { startSimulator } from "./simulator.js?v=23";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=23";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=23";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -44,6 +45,8 @@ const elements = {
   ridePauseButton: document.querySelector("#ride-pause-button"),
   rideResumeButton: document.querySelector("#ride-resume-button"),
   rideStopButton: document.querySelector("#ride-stop-button"),
+  rideKeepButton: document.querySelector("#ride-keep-button"),
+  rideFinishButton: document.querySelector("#ride-finish-button"),
   recoveryPanel: document.querySelector("#recovery-panel"),
   recoveryDescription: document.querySelector("#recovery-description"),
   recoveryResumeButton: document.querySelector("#recovery-resume-button"),
@@ -152,6 +155,7 @@ let routeMap = null;
 let routeMapLoading = false;
 let simulationSupported = false;
 let gradeCommandPending = false;
+let gradeResendNeeded = false;
 let lastSentGrade = null;
 
 // What the trainer was last told: nothing, a power target, or a slope.
@@ -173,6 +177,11 @@ function showTrainerMode(mode = trainerModeState) {
   elements.gearValue.textContent = `Gear ${gear}`;
 }
 let gradeErrorShown = false;
+
+const FINISH_HOLD_MS = 5000;
+// True from the tap on Finish until the ride is finished or the rider keeps riding.
+let confirmingFinish = false;
+const finishHold = setupHoldButton(elements.rideFinishButton, { holdMs: FINISH_HOLD_MS, onHeld: finishRide });
 
 const appTabs = [
   { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
@@ -801,7 +810,12 @@ function updateRouteProgressStatus(ride) {
 // holds until the rider shifts or turns grade simulation on, which is what takeOver means.
 async function maybeUpdateGrade(ride, { takeOver = false } = {}) {
   const followRoute = elements.simulateGradeCheckbox.checked;
-  if (gradeCommandPending || (!followRoute && !gearingOn()) || (ergHolding && !takeOver)) {
+  if (gradeCommandPending) {
+    // A shift made meanwhile is sent when the trainer has answered.
+    gradeResendNeeded ||= takeOver;
+    return;
+  }
+  if ((!followRoute && !gearingOn()) || (ergHolding && !takeOver)) {
     return;
   }
   if (!ride || ride.status !== "in_progress") {
@@ -834,6 +848,11 @@ async function maybeUpdateGrade(ride, { takeOver = false } = {}) {
     }
   } finally {
     gradeCommandPending = false;
+    if (gradeResendNeeded) {
+      gradeResendNeeded = false;
+      lastSentGrade = null;
+      void maybeUpdateGrade(rideTracker.getRide(), { takeOver: true });
+    }
   }
 }
 
@@ -858,6 +877,8 @@ async function requestTargetPower(watts) {
   }
 
   targetCommandPending = true;
+  // The target is newer than any shift still waiting to be sent.
+  gradeResendNeeded = false;
   elements.ergStatus.textContent = `Requesting ${watts} W target…`;
   updateResistanceControls();
   try {
@@ -1181,18 +1202,24 @@ async function initializeBackup() {
 function updateRideControls(ride) {
   const status = ride?.status;
   const hasPendingRide = Boolean(pendingRide);
+  const active = status === "in_progress" || status === "paused";
+  if (!active && confirmingFinish) {
+    confirmingFinish = false;
+    finishHold.cancel();
+  }
   elements.rideStartButton.disabled = !rideStorageReady
     || hasPendingRide
-    || status === "in_progress"
-    || status === "paused";
+    || active;
   elements.rideStartButton.textContent = status === "completed" ? "Start new ride" : "Start ride";
   elements.ridePauseButton.disabled = status !== "in_progress";
   elements.rideResumeButton.disabled = status !== "paused";
-  elements.rideStopButton.disabled = status !== "in_progress" && status !== "paused";
-  elements.rideStartButton.hidden = status === "in_progress" || status === "paused";
-  elements.ridePauseButton.hidden = status !== "in_progress";
-  elements.rideResumeButton.hidden = status !== "paused";
-  elements.rideStopButton.hidden = status !== "in_progress" && status !== "paused";
+  elements.rideStopButton.disabled = !active;
+  elements.rideStartButton.hidden = active;
+  elements.ridePauseButton.hidden = status !== "in_progress" || confirmingFinish;
+  elements.rideResumeButton.hidden = status !== "paused" || confirmingFinish;
+  elements.rideStopButton.hidden = !active || confirmingFinish;
+  elements.rideKeepButton.hidden = !confirmingFinish;
+  elements.rideFinishButton.hidden = !confirmingFinish;
 
   // Restoring reloads the page, which must not interrupt a ride.
   elements.restoreButton.disabled = !canRestore();
@@ -1437,6 +1464,19 @@ function pauseRide() {
 function resumeRide() {
   rideTracker.resume();
   void requestScreenWakeLock();
+}
+
+function askToFinish() {
+  confirmingFinish = true;
+  updateRideControls(rideTracker.getRide());
+  elements.rideFinishButton.focus({ preventScroll: true });
+}
+
+function keepRiding() {
+  confirmingFinish = false;
+  finishHold.cancel();
+  updateRideControls(rideTracker.getRide());
+  elements.rideStopButton.focus({ preventScroll: true });
 }
 
 function finishRide() {
@@ -1729,7 +1769,8 @@ elements.rideDetailsForm.addEventListener("submit", (event) => void saveRideDeta
 elements.rideStartButton.addEventListener("click", startRide);
 elements.ridePauseButton.addEventListener("click", pauseRide);
 elements.rideResumeButton.addEventListener("click", resumeRide);
-elements.rideStopButton.addEventListener("click", finishRide);
+elements.rideStopButton.addEventListener("click", askToFinish);
+elements.rideKeepButton.addEventListener("click", keepRiding);
 elements.recoveryResumeButton.addEventListener("click", () => void resumeRecoveredRide());
 elements.recoveryDiscardButton.addEventListener("click", () => void discardRecoveredRide());
 elements.routeDrawButton.addEventListener("click", toggleRouteDrawing);
