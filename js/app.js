@@ -10,6 +10,7 @@ import { parseGpx } from "./gpx.js?v=23";
 import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=23";
 import { renderHistoryList, routeThumbnail } from "./history.js?v=23";
 import { connectHeartRateMonitor } from "./heartrate.js?v=23";
+import { setupHoldButton } from "./hold.js?v=23";
 import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=23";
 import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=23";
 import { routeBetween } from "./router.js?v=23";
@@ -44,6 +45,8 @@ const elements = {
   ridePauseButton: document.querySelector("#ride-pause-button"),
   rideResumeButton: document.querySelector("#ride-resume-button"),
   rideStopButton: document.querySelector("#ride-stop-button"),
+  rideKeepButton: document.querySelector("#ride-keep-button"),
+  rideFinishButton: document.querySelector("#ride-finish-button"),
   recoveryPanel: document.querySelector("#recovery-panel"),
   recoveryDescription: document.querySelector("#recovery-description"),
   recoveryResumeButton: document.querySelector("#recovery-resume-button"),
@@ -174,6 +177,11 @@ function showTrainerMode(mode = trainerModeState) {
   elements.gearValue.textContent = `Gear ${gear}`;
 }
 let gradeErrorShown = false;
+
+const FINISH_HOLD_MS = 5000;
+// True from the tap on Finish until the ride is finished or the rider keeps riding.
+let confirmingFinish = false;
+const finishHold = setupHoldButton(elements.rideFinishButton, { holdMs: FINISH_HOLD_MS, onHeld: finishRide });
 
 const appTabs = [
   { tab: document.querySelector("#ride-tab"), panel: document.querySelector("#ride-panel") },
@@ -1194,18 +1202,24 @@ async function initializeBackup() {
 function updateRideControls(ride) {
   const status = ride?.status;
   const hasPendingRide = Boolean(pendingRide);
+  const active = status === "in_progress" || status === "paused";
+  if (!active && confirmingFinish) {
+    confirmingFinish = false;
+    finishHold.cancel();
+  }
   elements.rideStartButton.disabled = !rideStorageReady
     || hasPendingRide
-    || status === "in_progress"
-    || status === "paused";
+    || active;
   elements.rideStartButton.textContent = status === "completed" ? "Start new ride" : "Start ride";
   elements.ridePauseButton.disabled = status !== "in_progress";
   elements.rideResumeButton.disabled = status !== "paused";
-  elements.rideStopButton.disabled = status !== "in_progress" && status !== "paused";
-  elements.rideStartButton.hidden = status === "in_progress" || status === "paused";
-  elements.ridePauseButton.hidden = status !== "in_progress";
-  elements.rideResumeButton.hidden = status !== "paused";
-  elements.rideStopButton.hidden = status !== "in_progress" && status !== "paused";
+  elements.rideStopButton.disabled = !active;
+  elements.rideStartButton.hidden = active;
+  elements.ridePauseButton.hidden = status !== "in_progress" || confirmingFinish;
+  elements.rideResumeButton.hidden = status !== "paused" || confirmingFinish;
+  elements.rideStopButton.hidden = !active || confirmingFinish;
+  elements.rideKeepButton.hidden = !confirmingFinish;
+  elements.rideFinishButton.hidden = !confirmingFinish;
 
   // Restoring reloads the page, which must not interrupt a ride.
   elements.restoreButton.disabled = !canRestore();
@@ -1450,6 +1464,19 @@ function pauseRide() {
 function resumeRide() {
   rideTracker.resume();
   void requestScreenWakeLock();
+}
+
+function askToFinish() {
+  confirmingFinish = true;
+  updateRideControls(rideTracker.getRide());
+  elements.rideFinishButton.focus({ preventScroll: true });
+}
+
+function keepRiding() {
+  confirmingFinish = false;
+  finishHold.cancel();
+  updateRideControls(rideTracker.getRide());
+  elements.rideStopButton.focus({ preventScroll: true });
 }
 
 function finishRide() {
@@ -1742,7 +1769,8 @@ elements.rideDetailsForm.addEventListener("submit", (event) => void saveRideDeta
 elements.rideStartButton.addEventListener("click", startRide);
 elements.ridePauseButton.addEventListener("click", pauseRide);
 elements.rideResumeButton.addEventListener("click", resumeRide);
-elements.rideStopButton.addEventListener("click", finishRide);
+elements.rideStopButton.addEventListener("click", askToFinish);
+elements.rideKeepButton.addEventListener("click", keepRiding);
 elements.recoveryResumeButton.addEventListener("click", () => void resumeRecoveredRide());
 elements.recoveryDiscardButton.addEventListener("click", () => void discardRecoveredRide());
 elements.routeDrawButton.addEventListener("click", toggleRouteDrawing);
