@@ -1,4 +1,4 @@
-import { connectNotifications } from "./connection.js?v=22";
+import { connectNotifications } from "./connection.js?v=23";
 
 const FTMS_SERVICE = "00001826-0000-1000-8000-00805f9b34fb";
 const INDOOR_BIKE_DATA = "00002ad2-0000-1000-8000-00805f9b34fb";
@@ -272,20 +272,27 @@ export async function connectTrainer(onData, onStatus, onError, onControlStatus 
     return command;
   }
 
-  function setSimulation({ gradePercent, rollingResistanceCoefficient = 0.004, windSpeedKph = 0 }) {
+  function setSimulation({
+    gradePercent,
+    windSpeedMps = 0,
+    rollingResistanceCoefficient = 0.004,
+    windResistanceKgPerMeter = 0.51,
+  }) {
     if (!Number.isFinite(gradePercent) || gradePercent < -40 || gradePercent > 40) {
       return Promise.reject(new RangeError("Grade must be between -40% and 40%."));
     }
 
+    // Order and units are fixed by FTMS: wind (0.001 m/s), grade (0.01%), both signed and
+    // two bytes, then rolling resistance (0.0001) and wind resistance (0.01 kg/m), one byte each.
+    const windRaw = Math.round(windSpeedMps * 1000);
     const gradeRaw = Math.round(gradePercent * 100);
-    const crrRaw = Math.round(rollingResistanceCoefficient * 10000);
-    const windRaw = Math.round(windSpeedKph * 1000);
     const parameters = [
-      gradeRaw & 0xff,
-      (gradeRaw >> 8) & 0xff,
-      crrRaw & 0xff,
       windRaw & 0xff,
       (windRaw >> 8) & 0xff,
+      gradeRaw & 0xff,
+      (gradeRaw >> 8) & 0xff,
+      Math.round(rollingResistanceCoefficient * 10000) & 0xff,
+      Math.round(windResistanceKgPerMeter * 100) & 0xff,
     ];
 
     const command = commandQueue.then(async () => {

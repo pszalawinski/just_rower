@@ -1,22 +1,22 @@
-import { startAutosave } from "./autosave.js?v=22";
-import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=22";
-import { renderRideCharts } from "./charts.js?v=22";
-import { connectClick } from "./click.js?v=22";
-import { SHIFT_BUTTONS, START_GEAR, gearGrade, shiftGear } from "./gears.js?v=22";
-import { createTcxFile } from "./export.js?v=22";
-import { connectTrainer } from "./ftms.js?v=22";
-import { searchAddress } from "./geocode.js?v=22";
-import { parseGpx } from "./gpx.js?v=22";
-import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=22";
-import { renderHistoryList, routeThumbnail } from "./history.js?v=22";
-import { connectHeartRateMonitor } from "./heartrate.js?v=22";
-import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=22";
-import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=22";
-import { routeBetween } from "./router.js?v=22";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=22";
-import { startSimulator } from "./simulator.js?v=22";
-import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=22";
-import { getHeartRateZone, getPowerZone } from "./zones.js?v=22";
+import { startAutosave } from "./autosave.js?v=23";
+import { applyBackup, backupFileName, createBackup, parseBackup } from "./backup.js?v=23";
+import { renderRideCharts } from "./charts.js?v=23";
+import { connectClick } from "./click.js?v=23";
+import { SHIFT_BUTTONS, START_GEAR, gearGrade, shiftGear } from "./gears.js?v=23";
+import { createTcxFile } from "./export.js?v=23";
+import { connectTrainer } from "./ftms.js?v=23";
+import { searchAddress } from "./geocode.js?v=23";
+import { parseGpx } from "./gpx.js?v=23";
+import { buildRoute, isLoop, routeStateAtDistance } from "./grade.js?v=23";
+import { renderHistoryList, routeThumbnail } from "./history.js?v=23";
+import { connectHeartRateMonitor } from "./heartrate.js?v=23";
+import { createRouteMap, loadLeaflet, showMapUnavailable } from "./map.js?v=23";
+import { createRideTracker, estimateCalories, summarizeRide } from "./ride.js?v=23";
+import { routeBetween } from "./router.js?v=23";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } from "./settings.js?v=23";
+import { startSimulator } from "./simulator.js?v=23";
+import { deleteRide, deleteRoute, getSetting, loadRides, loadRoutes, saveRide, saveRoute, saveSetting } from "./storage.js?v=23";
+import { getHeartRateZone, getPowerZone } from "./zones.js?v=23";
 
 const elements = {
   appTabs: document.querySelector(".app-tabs"),
@@ -152,6 +152,7 @@ let routeMap = null;
 let routeMapLoading = false;
 let simulationSupported = false;
 let gradeCommandPending = false;
+let gradeResendNeeded = false;
 let lastSentGrade = null;
 
 // What the trainer was last told: nothing, a power target, or a slope.
@@ -801,7 +802,12 @@ function updateRouteProgressStatus(ride) {
 // holds until the rider shifts or turns grade simulation on, which is what takeOver means.
 async function maybeUpdateGrade(ride, { takeOver = false } = {}) {
   const followRoute = elements.simulateGradeCheckbox.checked;
-  if (gradeCommandPending || (!followRoute && !gearingOn()) || (ergHolding && !takeOver)) {
+  if (gradeCommandPending) {
+    // A shift made meanwhile is sent when the trainer has answered.
+    gradeResendNeeded ||= takeOver;
+    return;
+  }
+  if ((!followRoute && !gearingOn()) || (ergHolding && !takeOver)) {
     return;
   }
   if (!ride || ride.status !== "in_progress") {
@@ -834,6 +840,11 @@ async function maybeUpdateGrade(ride, { takeOver = false } = {}) {
     }
   } finally {
     gradeCommandPending = false;
+    if (gradeResendNeeded) {
+      gradeResendNeeded = false;
+      lastSentGrade = null;
+      void maybeUpdateGrade(rideTracker.getRide(), { takeOver: true });
+    }
   }
 }
 
@@ -858,6 +869,8 @@ async function requestTargetPower(watts) {
   }
 
   targetCommandPending = true;
+  // The target is newer than any shift still waiting to be sent.
+  gradeResendNeeded = false;
   elements.ergStatus.textContent = `Requesting ${watts} W target…`;
   updateResistanceControls();
   try {
